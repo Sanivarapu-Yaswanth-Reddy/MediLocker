@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block content %}
+<section class="auth-card error-card">
+  <p class="error-code">{{ code }}</p>
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+  {% if detail %}<pre class="detail">{{ detail }}</pre><p class="small muted">(Details are shown only because DEBUG is on.)</p>{% endif %}
+  <div class="row center">
+    <button type="button" class="btn ghost" data-back>← Go back</button>
+    <a class="btn primary" href="{{ url_for('home') }}">Home</a>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Check-ups{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Check-ups and heart risk</h1>
+    <p class="muted">What is due for you at {{ age }}, based on your age, sex, results and conditions. General adult guidance: your doctor may advise differently.</p>
+  </div>
+  <div class="actions"><button type="button" class="btn ghost" data-print>Print</button></div>
+</div>
+{% if age < 18 %}
+<section class="panel notice info">
+  <h2>Check-ups for children</h2>
+  <p>The plans on this page are for adults. For {{ g.user.name }}, follow the vaccination card from your health centre (India's Universal
+    Immunisation Programme) and your paediatrician's growth and development checks. You can keep the vaccination card and their reports in
+    <a href="{{ url_for('docs.documents') }}">Documents</a>.</p>
+</section>
+{% else %}
+
+<section class="panel" id="risk">
+  <div class="panel-head"><h2>Heart and stroke risk, next 10 years</h2></div>
+  {% if risk.error %}
+    <p class="empty">{{ risk.error }}</p>
+  {% elif risk.missing %}
+    <p>To estimate your risk, add {% for tid, name in risk.missing %}<a href="{{ url_for('health_data', add=tid) }}#add">{{ name }}</a>{{ ', ' if not loop.last }}{% endfor %}.
+      A lipid profile and one blood pressure reading are enough.</p>
+  {% else %}
+    <div class="risk">
+      <div class="risk-figure risk-{{ risk.level }}">
+        <span class="risk-value">{{ risk.percent }}%</span>
+        <span class="risk-label">{{ risk.level|capitalize }} risk</span>
+      </div>
+      <div>
+        <p>About <b>{{ (risk.percent|round|int) }} in 100</b> people with these numbers have a heart attack, stroke or other heart and
+          blood vessel event within 10 years. Under 10% is low, 10–19% intermediate, 20% or more high.</p>
+        <div class="risk-scale" aria-hidden="true"><span class="risk-pointer w{{ [(risk.percent / 30 * 100 / 5)|round|int * 5, 100]|min }}"></span></div>
+        <p class="risk-ticks small muted" aria-hidden="true"><span>0%</span><span>10%</span><span>20%</span><span>30%+</span></p>
+        <p class="small muted">Framingham general cardiovascular risk score (D'Agostino and others, 2008). It can underestimate risk for
+          South Asian people, so treat the number as a lower bound.{% if risk.old %} Some of the values below are more than a year old.{% endif %}
+          {% if risk.smoking_unknown %} <a href="{{ url_for('profile') }}#details">Set your smoking status</a> for a better estimate.{% endif %}</p>
+      </div>
+    </div>
+    <details class="help">
+      <summary>Values used</summary>
+      <div class="table-wrap">
+      <table class="data">
+        <tbody>
+        {% for label, value, when in risk.inputs %}
+          <tr><td>{{ label }}</td><td>{{ value }}</td><td class="muted">{{ when|nice_date if when else '' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <p class="small muted">Blood pressure medicine comes from your <a href="{{ url_for('record_page') }}#medicines">medicines list</a>
+        (a medicine "for blood pressure" or a common blood pressure drug), and diabetes from your conditions or an HbA1c of 6.5% or more.</p>
+    </details>
+  {% endif %}
+</section>
+
+<section class="panel" id="plan">
+  <div class="panel-head">
+    <h2>Your check-up plan</h2>
+    {% if conditions %}<span class="small muted">Using your conditions: {{ conditions|map(attribute='name')|join(', ') }}</span>{% endif %}
+  </div>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <ul class="plan">
+    {% for c in plan %}
+    <li class="plan-item due-{{ c.state }}">
+      <div class="plan-main">
+        <span class="plan-state">{{ {'overdue': 'Overdue', 'missing': 'No record', 'soon': 'Due soon', 'ok': 'Up to date'}[c.state] }}</span>
+        <h3>{{ c.name }}</h3>
+        <p class="small">{{ c.why }}</p>
+        <p class="small muted">
+          {% if c.last %}Last: {{ c.last|nice_date }}{% else %}Never recorded{% endif %}
+          {% if c.due %} · next: <b>{{ c.due|nice_date }}</b>{% endif %} · {{ c.every }}
+        </p>
+      </div>
+      <div class="plan-act">
+        {% if c.lab %}
+          <a class="btn small" href="{{ url_for('lab_report') }}">Add results</a>
+        {% endif %}
+        <details class="mark"{% if error_key == c.key %} open{% endif %}>
+          <summary class="btn small ghost">Mark as done</summary>
+          <form method="post" class="stack" novalidate>
+            {{ ui.csrf() }}<input type="hidden" name="action" value="done"><input type="hidden" name="check_key" value="{{ c.key }}">
+            <label for="d-{{ c.key }}">Date done</label>
+            <input id="d-{{ c.key }}" type="date" name="done_on" value="{{ today }}" max="{{ today }}" required>
+            <label for="n-{{ c.key }}">Next due <span class="optional">if your doctor gave a date</span></label>
+            <input id="n-{{ c.key }}" type="date" name="next_due">
+            <label for="t-{{ c.key }}">Note <span class="optional">optional</span></label>
+            <input id="t-{{ c.key }}" type="text" name="notes" maxlength="255" placeholder="e.g. all normal">
+            <button type="submit" class="btn small primary">Save</button>
+          </form>
+        </details>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="small muted">Lab checks update by themselves when you add results. "Due soon" means within two months.</p>
+</section>
+
+<section class="panel" id="done">
+  <h2>Marked as done</h2>
+  {% if done %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Check</th><th>Done</th><th>Next due</th><th>Note</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {% for d in done %}
+      <tr>
+        <td>{{ d.name }}</td><td class="nowrap">{{ d.done_on|nice_date }}</td>
+        <td class="nowrap">{{ d.next_due|nice_date if d.next_due else '—' }}</td><td class="remarks">{{ d.notes or '' }}</td>
+        <td class="actions-cell">
+          <form method="post" class="inline" data-confirm="Remove this entry?">
+            {{ ui.csrf() }}<input type="hidden" name="action" value="undo"><input type="hidden" name="id" value="{{ d.checkup_id }}">
+            <button type="submit" class="btn small danger-ghost" aria-label="Remove {{ d.name }} on {{ d.done_on|nice_date }}">Remove</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="empty">Nothing marked yet. Use "Mark as done" above after a visit, scan or vaccine.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

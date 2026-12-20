@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Alerts</h1>
+    <p class="muted">An alert opens when your newest result for a test is outside its reference range. It closes by itself when a newer result is in range.</p>
+  </div>
+  {% if show == 'open' and alerts %}
+  <div class="actions">
+    <form method="post" action="{{ url_for('resolve_all_alerts') }}" data-confirm="Mark all open alerts as resolved?">
+      {{ ui.csrf() }}<button type="submit" class="btn ghost">Resolve all</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<nav class="tabs" aria-label="Filter alerts">
+  {% for key, label in [('open', 'Open'), ('resolved', 'Resolved'), ('all', 'All')] %}
+    <a href="{{ url_for('alerts_page', show=key) }}" {% if show == key %}class="active" aria-current="page"{% endif %}>
+      {{ label }}{% if key == 'open' and open_alert_count %} <span class="count">{{ open_alert_count }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+{% if alerts %}
+  <ul class="alert-list">
+  {% for a in alerts %}
+    <li class="alert-item sev-{{ a.severity }} {{ 'done' if a.is_resolved }}">
+      <div class="alert-main">
+        <span class="sev">{{ 'Far outside range' if a.severity == 'HIGH' else 'Outside range' }}</span>
+        <p>{{ a.message }}</p>
+        <p class="small muted">{{ a.created_at|nice_datetime }}{% if a.is_resolved %} · resolved{% endif %}
+          {% if a.test_id %} · <a href="{{ url_for('history_page', test_id=a.test_id) }}">history</a> · <a href="{{ url_for('guidance_page') }}">guidance</a>{% endif %}</p>
+      </div>
+      {% if not a.is_resolved %}
+        <form method="post" action="{{ url_for('resolve_alert', alert_id=a.alert_id) }}">
+          {{ ui.csrf() }}<button type="submit" class="btn small">Mark as resolved</button>
+        </form>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {{ ui.pager(pager) }}
+{% else %}
+  <p class="empty {{ 'good' if show == 'open' }}">
+    {% if show == 'open' %}✓ No open alerts.{% elif show == 'resolved' %}No resolved alerts yet.{% else %}No alerts yet.{% endif %}
+  </p>
+{% endif %}
+{% endblock %}

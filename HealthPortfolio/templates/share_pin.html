@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Shared health record{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block content %}
+<section class="auth-card">
+  <h1>Enter the PIN</h1>
+  <p class="muted">The person who shared this record gave you a PIN separately.</p>
+  {% if error %}<div class="form-error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  <form method="post" class="stack" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label for="pin">PIN</label><input id="pin" type="text" name="pin" inputmode="numeric" maxlength="8" autocomplete="off" autofocus class="code-input"></div>
+    <button type="submit" class="btn primary block">Open</button>
+  </form>
+</section>
+{% endblock %}

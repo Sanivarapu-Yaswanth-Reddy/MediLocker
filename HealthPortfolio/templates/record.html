@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}My record{% endblock %}
+{% block content %}
+{# after a failed save, show what was typed in that one form #}
+{% macro val(action, name) -%}{{ form.get(name, '') if request.method == 'POST' and form.get('action') == action else '' }}{%- endmacro %}
+
+<div class="page-head">
+  <div>
+    <h1>My health record</h1>
+    <p class="muted">Conditions, allergies, medicines and supplements. They shape your check-up plan and heart risk, and hospitals see them when you approve a MediLocker request.</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('docs.documents') }}">Documents</a>
+    <a class="btn ghost" href="{{ url_for('phone.medicine_chart') }}">Medicine chart</a>
+  </div>
+</div>
+
+<section class="stats compact">
+  <a class="stat link" href="#allergies"><span class="stat-label">Allergies</span>
+    <span class="stat-value">{{ allergies|length }}</span>
+    <span class="stat-sub">{{ allergies|selectattr('severity', 'equalto', 'SEVERE')|list|length }} severe</span></a>
+  <a class="stat link" href="#conditions"><span class="stat-label">Active conditions</span>
+    <span class="stat-value">{{ conditions|selectattr('is_active')|list|length }}</span>
+    <span class="stat-sub">{{ conditions|rejectattr('is_active')|list|length }} resolved</span></a>
+  <a class="stat link" href="#medicines"><span class="stat-label">Taking now</span>
+    <span class="stat-value">{{ meds|selectattr('current')|list|length }}</span>
+    <span class="stat-sub">medicines and supplements</span></a>
+  <a class="stat link" href="{{ url_for('profile') }}#details"><span class="stat-label">Blood group</span>
+    <span class="stat-value">{{ user.blood_group or '—' }}</span>
+    <span class="stat-sub">{{ 'Set in profile' if user.blood_group else 'Add it in your profile' }}</span></a>
+</section>
+
+<section class="panel" id="allergies">
+  <h2>Allergies</h2>
+  {% if allergies %}
+  <ul class="record-list">
+    {% for a in allergies %}
+    <li>
+      <div><b>{{ a.substance }}</b> <span class="sev-tag {{ a.severity }}">{{ a.severity|capitalize }}</span>
+        {% if a.reaction %}<span class="muted"> · {{ a.reaction }}</span>{% endif %}</div>
+      <form method="post" class="inline" data-confirm="Delete the allergy to {{ a.substance }}?">
+        {{ ui.csrf() }}<input type="hidden" name="action" value="delete_allergy"><input type="hidden" name="id" value="{{ a.allergy_id }}">
+        <button type="submit" class="btn small danger-ghost" aria-label="Delete allergy to {{ a.substance }}">Delete</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No allergies recorded. If you have none, you can leave this empty.</p>{% endif %}
+
+  <h3>Add an allergy</h3>
+  {% if errors.allergy %}<p class="form-error" role="alert">{{ errors.allergy }}</p>{% endif %}
+  <form method="post" action="{{ url_for('record_page') }}#allergies" class="form-grid four" novalidate>
+    {{ ui.csrf() }}<input type="hidden" name="action" value="add_allergy">
+    <div class="field"><label for="a-substance">Allergic to</label>
+      <input id="a-substance" type="text" name="substance" maxlength="100" required value="{{ val('add_allergy', 'substance') }}" placeholder="e.g. Penicillin, peanuts" list="allergy-ideas">
+      <datalist id="allergy-ideas"><option value="Penicillin"><option value="Sulfa drugs"><option value="Aspirin"><option value="Ibuprofen"><option value="Peanuts"><option value="Shellfish"><option value="Eggs"><option value="Milk"><option value="Latex"><option value="Dust mites"><option value="Pollen"></datalist></div>
+    <div class="field"><label for="a-severity">How bad</label>
+      <select id="a-severity" name="severity">
+        {% for s_ in severities %}<option value="{{ s_ }}" {% if val('add_allergy', 'severity') == s_ %}selected{% endif %}>{{ {'MILD': 'Mild (itch, rash)', 'MODERATE': 'Moderate (swelling, hives)', 'SEVERE': 'Severe (breathing trouble, anaphylaxis)'}[s_] }}</option>{% endfor %}
+      </select></div>
+    <div class="field span2"><label for="a-reaction">What happens <span class="optional">optional</span></label>
+      <input id="a-reaction" type="text" name="reaction" maxlength="255" value="{{ val('add_allergy', 'reaction') }}" placeholder="e.g. rash and swelling of the lips"></div>
+    <div class="field full"><button type="submit" class="btn primary">Add allergy</button></div>
+  </form>
+</section>
+
+<section class="panel" id="conditions">
+  <h2>Conditions</h2>
+  {% if conditions %}
+  <ul class="record-list">
+    {% for c in conditions %}
+    <li class="{{ '' if c.is_active else 'done' }}">
+      <div><b>{{ c.name }}</b>{% if c.is_sensitive %} <span class="private-tag" title="Hospitals see it only when you allow">Private</span>{% endif %}{% if c.icd10_code %} <span class="code-tag" title="ICD-10 code">{{ c.icd10_code }}</span>{% endif %}{% if not c.is_active %} <span class="sev-tag MILD">Resolved</span>{% endif %}
+        <span class="muted">{% if c.diagnosed_on %} · since {{ c.diagnosed_on|nice_date }}{% endif %}{% if c.notes %} · {{ c.notes }}{% endif %}</span></div>
+      <div class="row">
+        <form method="post" class="inline">
+          {{ ui.csrf() }}<input type="hidden" name="action" value="toggle_condition"><input type="hidden" name="id" value="{{ c.condition_id }}">
+          <button type="submit" class="btn small ghost">{{ 'Mark resolved' if c.is_active else 'Mark active again' }}</button>
+        </form>
+        <form method="post" class="inline">
+          {{ ui.csrf() }}<input type="hidden" name="action" value="private_condition"><input type="hidden" name="id" value="{{ c.condition_id }}">
+          <button type="submit" class="btn small ghost">{{ 'Make it not private' if c.is_sensitive else 'Make it private' }}</button>
+        </form>
+        <form method="post" class="inline" data-confirm="Delete {{ c.name }} from your conditions?">
+          {{ ui.csrf() }}<input type="hidden" name="action" value="delete_condition"><input type="hidden" name="id" value="{{ c.condition_id }}">
+          <button type="submit" class="btn small danger-ghost" aria-label="Delete {{ c.name }}">Delete</button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No conditions recorded.</p>{% endif %}
+
+  <h3>Add a condition</h3>
+  {% if errors.condition %}<p class="form-error" role="alert">{{ errors.condition }}</p>{% endif %}
+  <form method="post" action="{{ url_for('record_page') }}#conditions" class="form-grid four" novalidate>
+    {{ ui.csrf() }}<input type="hidden" name="action" value="add_condition">
+    <div class="field span2"><label for="c-name">Condition</label>
+      <input id="c-name" type="text" name="name" maxlength="100" required value="{{ val('add_condition', 'name') }}" placeholder="e.g. Type 2 diabetes" list="condition-ideas">
+      <datalist id="condition-ideas">{% for code, label in icd10 %}<option value="{{ label }}">{% endfor %}</datalist>
+      <small class="hint">Diabetes, high blood pressure, kidney, heart and lung conditions change your check-up plan.</small></div>
+    <div class="field"><label for="c-date">Diagnosed <span class="optional">optional</span></label>
+      <input id="c-date" type="date" name="diagnosed_on" max="{{ today }}" min="{{ user.date_of_birth }}" value="{{ val('add_condition', 'diagnosed_on') }}"></div>
+    <div class="field"><label for="c-notes">Notes <span class="optional">optional</span></label>
+      <input id="c-notes" type="text" name="notes" maxlength="255" value="{{ val('add_condition', 'notes') }}" placeholder="e.g. diet controlled"></div>
+    <div class="field"><label for="c-icd">ICD-10 code <span class="optional">optional</span></label>
+      <select id="c-icd" name="icd10_code">
+        <option value="">Fill in from the name (if it is in the list)</option>
+        {% for code, label in icd10 %}<option value="{{ code }}" {% if val('add_condition', 'icd10_code') == code %}selected{% endif %}>{{ code }} · {{ label }}</option>{% endfor %}
+      </select>
+      <small class="hint">The code doctors and hospital systems use (WHO ICD-10).</small></div>
+    <div class="field full"><label class="check"><input type="checkbox" name="private" value="1"> Private: hospitals see it only when I allow it for a visit</label>
+      <small class="hint">For example mental health, HIV or reproductive health. Emergency access never shows private records.</small></div>
+    <div class="field full"><button type="submit" class="btn primary">Add condition</button></div>
+  </form>
+</section>
+
+<section class="panel" id="medicines">
+  <h2>Medicines and supplements</h2>
+  {% if meds %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Name</th><th>Dose and how often</th><th>For</th><th>From</th><th>Until</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {% for m in meds %}
+      <tr class="{{ '' if m.current else 'past' }}">
+        <td><b>{{ m.name }}</b>{% if m.kind == 'SUPPLEMENT' %} <small class="muted">supplement</small>{% endif %}{% if m.is_sensitive %} <span class="private-tag">Private</span>{% endif %}
+          {% if m.dose_times %}<br><small class="muted">{{ m.dose_times.split(',')|map('capitalize')|join(', ') }}</small>{% endif %}</td>
+        <td>{{ m.dose or '' }}{% if m.dose and m.how_often %}, {% endif %}{{ m.how_often or '' }}</td>
+        <td>{{ m.reason or '' }}</td>
+        <td class="nowrap">{{ m.start_date|nice_date if m.start_date else '—' }}</td>
+        <td class="nowrap">{% if m.end_date %}{{ m.end_date|nice_date }}{% if not m.current %} <small class="muted">stopped</small>{% endif %}{% else %}<span class="muted">still taking</span>{% endif %}</td>
+        <td class="actions-cell">
+          {% if m.current %}
+          <form method="post" class="inline">
+            {{ ui.csrf() }}<input type="hidden" name="action" value="stop_medicine"><input type="hidden" name="id" value="{{ m.medication_id }}">
+            <button type="submit" class="btn small ghost">Stopped today</button>
+          </form>
+          {% endif %}
+          <form method="post" class="inline">
+            {{ ui.csrf() }}<input type="hidden" name="action" value="private_medicine"><input type="hidden" name="id" value="{{ m.medication_id }}">
+            <button type="submit" class="btn small ghost">{{ 'Not private' if m.is_sensitive else 'Private' }}</button>
+          </form>
+          <form method="post" class="inline" data-confirm="Delete {{ m.name }} completely? To keep it in your history, use 'Stopped today' instead.">
+            {{ ui.csrf() }}<input type="hidden" name="action" value="delete_medicine"><input type="hidden" name="id" value="{{ m.medication_id }}">
+            <button type="submit" class="btn small danger-ghost" aria-label="Delete {{ m.name }}">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">When a dose changes, mark the old one stopped and add the new dose, so your history shows the change next to your results.</p>
+  {% else %}<p class="empty">No medicines or supplements recorded.</p>{% endif %}
+
+  <h3>Add a medicine or supplement</h3>
+  {% if errors.medicine %}<p class="form-error" role="alert">{{ errors.medicine }}</p>{% endif %}
+  <form method="post" action="{{ url_for('record_page') }}#medicines" class="form-grid four" novalidate>
+    {{ ui.csrf() }}<input type="hidden" name="action" value="add_medicine">
+    <div class="field"><label for="m-name">Name</label>
+      <input id="m-name" type="text" name="name" maxlength="100" required value="{{ val('add_medicine', 'name') }}" placeholder="e.g. Metformin"></div>
+    <div class="field"><label for="m-kind">Type</label>
+      <select id="m-kind" name="kind">
+        <option value="MEDICINE">Medicine</option>
+        <option value="SUPPLEMENT" {% if val('add_medicine', 'kind') == 'SUPPLEMENT' %}selected{% endif %}>Supplement or vitamin</option>
+      </select></div>
+    <div class="field"><label for="m-dose">Dose <span class="optional">optional</span></label>
+      <input id="m-dose" type="text" name="dose" maxlength="60" value="{{ val('add_medicine', 'dose') }}" placeholder="e.g. 500 mg"></div>
+    <div class="field"><label for="m-often">How often <span class="optional">optional</span></label>
+      <input id="m-often" type="text" name="how_often" maxlength="60" value="{{ val('add_medicine', 'how_often') }}" placeholder="e.g. twice a day after food"></div>
+    <div class="field"><label for="m-reason">For <span class="optional">optional</span></label>
+      <input id="m-reason" type="text" name="reason" maxlength="100" value="{{ val('add_medicine', 'reason') }}" placeholder="e.g. blood pressure" list="reason-ideas">
+      <datalist id="reason-ideas"><option value="Blood pressure"><option value="Diabetes"><option value="Cholesterol"><option value="Thyroid"><option value="Pain"><option value="Vitamin D deficiency"><option value="Anaemia"></datalist>
+      <small class="hint">"Blood pressure" here counts as treated blood pressure in your heart risk.</small></div>
+    <div class="field"><label for="m-start">Started <span class="optional">optional</span></label>
+      <input id="m-start" type="date" name="start_date" max="{{ today }}" min="{{ user.date_of_birth }}" value="{{ val('add_medicine', 'start_date') }}"></div>
+    <div class="field"><label for="m-end">Until <span class="optional">empty if ongoing</span></label>
+      <input id="m-end" type="date" name="end_date" min="{{ user.date_of_birth }}" value="{{ val('add_medicine', 'end_date') }}"></div>
+    <fieldset class="field full dose-times"><legend>When you take it <span class="optional">optional, for your medicine chart</span></legend>
+      {% for k, label in dose_slots.items() %}<label class="check"><input type="checkbox" name="dose_times" value="{{ k }}"> {{ label }}</label>{% endfor %}
+    </fieldset>
+    <div class="field full">
+      <label class="check"><input type="checkbox" name="private" value="1"> Private: hospitals see it only when I allow it</label>
+    </div>
+    <div class="field full"><button type="submit" class="btn primary">Add</button></div>
+  </form>
+</section>
+
+<p class="small muted">The app does not check for interactions between medicines. Ask your doctor or pharmacist before starting, stopping or combining medicines.</p>
+{% endblock %}

@@ -1,0 +1,33 @@
+{# Value, date and remarks fields shared by the add and edit forms. #}
+<div class="field">
+  <label for="value">Value</label>
+  <div class="input-unit">
+    <input id="value" type="text" inputmode="decimal" name="value" value="{{ form.get('value', '') }}" required
+           maxlength="20" autocomplete="off" aria-describedby="test-hint" data-value-input>
+    <span class="unit" data-unit>{{ unit or '' }}</span>
+  </div>
+  {% if not editing %}
+  <label class="sr-only" for="unit_alt">Unit typed</label>
+  <select id="unit_alt" name="unit_alt" class="unit-alt" data-unit-alt>
+    <option value="">in the unit shown</option>
+    {% for u in alt_unit_labels %}<option value="{{ u }}" {% if form.get('unit_alt') == u %}selected{% endif %}>typed in {{ u }} (convert it)</option>{% endfor %}
+  </select>
+  <small class="hint">Blood pressure: choose Systolic and type both numbers, like 120/80.</small>
+  {% endif %}
+</div>
+<div class="field"><label for="test_date">Test date</label>
+  <input id="test_date" type="date" name="test_date" max="{{ today }}" min="{{ g.user.date_of_birth }}"
+         value="{{ form.get('test_date') or today }}" required>
+  <small class="hint">The date on the lab report, not today's date.</small></div>
+<div class="field full"><label for="remarks">Remarks <span class="optional">optional</span></label>
+  <input id="remarks" type="text" name="remarks" maxlength="255" value="{{ form.get('remarks', '') }}"
+         placeholder="e.g. fasting, lab name, taken after illness"></div>
+
+{% if warnings %}
+<div class="notice warning full" role="alert">
+  <b>Please check before saving:</b>
+  <ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+  <input type="hidden" name="confirmed" value="{{ confirm }}">
+  <p class="small">If everything is right, press <b>Save anyway</b>. If not, correct the value and save again.</p>
+</div>
+{% endif %}

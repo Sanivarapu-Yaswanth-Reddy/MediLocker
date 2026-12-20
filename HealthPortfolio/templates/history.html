@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}History{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>History</h1>
+    <p class="muted">See how one test or one lifestyle measure has changed over time.</p>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Test history</h2>
+    {% if tests %}
+    <form method="get" class="filters">
+      {% if metric %}<input type="hidden" name="metric" value="{{ metric }}">{% endif %}
+      <label class="sr-only" for="h-test">Test</label>
+      <select id="h-test" name="test_id" data-autosubmit>
+        <option value="">Choose a test…</option>
+        {% for t in tests %}
+          <option value="{{ t.test_id }}" {% if selected and selected.test_id == t.test_id %}selected{% endif %}>{{ t.test_name }} ({{ t.unit }})</option>
+        {% endfor %}
+      </select>
+      <noscript><button type="submit" class="btn small">Show</button></noscript>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if not tests %}
+    <p class="empty">No test results yet. <a href="{{ url_for('health_data') }}#add">Add your first result</a>.</p>
+  {% elif selected and summary %}
+    <h3>{{ selected.test_name }} <small class="muted">({{ selected.unit }})</small></h3>
+    <div class="stats compact">
+      <div class="stat"><span class="stat-label">Latest · {{ summary.last.test_date|nice_date }}</span>
+        <span class="stat-value">{{ summary.last.val|num }}</span>
+        <span class="stat-sub">{{ ui.status_badge(summary.last) }}</span></div>
+      <div class="stat"><span class="stat-label">Change since first</span>
+        <span class="stat-value">{{ '+' if summary.overall > 0 }}{{ summary.overall|num }}</span>
+        <span class="stat-sub">from {{ summary.first.val|num }} on {{ summary.first.test_date|nice_date }}</span></div>
+      <div class="stat"><span class="stat-label">Lowest – highest</span>
+        <span class="stat-value">{{ summary.lowest|num }} – {{ summary.highest|num }}</span>
+        <span class="stat-sub">{{ summary.count }} result{{ 's' if summary.count != 1 }}</span></div>
+      <div class="stat"><span class="stat-label">In range</span>
+        <span class="stat-value">{{ summary.in_range }}<small> / {{ summary.count }}</small></span>
+        <span class="stat-sub">Reference range now: {{ range_text(summary.last.low, summary.last.high) if summary.last.status != 'NO RANGE' else 'none' }}</span></div>
+    </div>
+    {% if summary.last.band_label %}<p class="small"><b>Latest result:</b> {{ summary.last.band_label }}.</p>{% endif %}
+    {% if egfr %}<p class="small"><b>Estimated GFR from your latest creatinine: {{ egfr }} mL/min/1.73m²</b>
+      (CKD-EPI 2021 equation, using your age and sex on the test date). 60 or more is usual; ask your doctor to confirm.</p>{% endif %}
+
+    {% if summary.count > 1 %}
+      {{ ui.chart_svg(chart, selected.test_name, selected.unit) }}
+    {% else %}
+      <p class="small muted">Add another {{ selected.test_name }} result to see a trend chart.</p>
+    {% endif %}
+    {% if med_events %}
+      <p class="small"><b>Medicine changes during these results:</b>
+        {% for e in med_events %}{{ e.text }} {{ e.date|nice_date }}{{ '; ' if not loop.last }}{% endfor %}.</p>
+    {% endif %}
+
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>Date</th><th class="num">Value</th><th>Status</th><th>Change since previous</th><th>Remarks</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="nowrap">{{ r.test_date|nice_date }}</td>
+          <td class="num">{{ r.val|num }} <small class="muted">{{ selected.unit }}</small></td>
+          <td>{{ ui.status_badge(r) }}</td>
+          <td>{{ ui.trend(r) }}</td>
+          <td class="remarks">{{ r.remarks or '' }}</td>
+          <td class="actions-cell"><a class="btn small ghost" href="{{ url_for('edit_health_record', record_id=r.record_id) }}">Edit</a></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">Arrows only show whether the value went up or down, not whether that is good. Use the Status column for that.
+      <a href="{{ url_for('health_data', add=selected.test_id) }}#add">Add a new {{ selected.test_name }} result →</a></p>
+  {% elif request.args.get('test_id') %}
+    <p class="empty">You have no results for that test. Choose one from the list.</p>
+  {% else %}
+    <p class="empty">Choose a test above to see its results over time.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Lifestyle history</h2>
+    <form method="get" class="filters">
+      {% if selected %}<input type="hidden" name="test_id" value="{{ selected.test_id }}">{% endif %}
+      <label class="sr-only" for="h-metric">Measure</label>
+      <select id="h-metric" name="metric" data-autosubmit>
+        <option value="">Choose a measure…</option>
+        {% for key, m in metrics.items() %}
+          <option value="{{ key }}" {% if metric == key %}selected{% endif %}>{{ m.label }} ({{ m.unit }})</option>
+        {% endfor %}
+      </select>
+      <noscript><button type="submit" class="btn small">Show</button></noscript>
+    </form>
+  </div>
+
+  {% if metric %}
+    {% set m = metrics[metric] %}
+    {% if life_summary %}
+      <div class="stats compact">
+        <div class="stat"><span class="stat-label">Latest · {{ life_summary.latest.record_date|nice_date }}</span>
+          <span class="stat-value">{{ life_summary.latest.val|num }}</span><span class="stat-sub">{{ m.unit }}</span></div>
+        <div class="stat"><span class="stat-label">Average</span>
+          <span class="stat-value">{{ life_summary.average|num(0 if m.unit in ['minutes', 'steps'] else 1) }}</span><span class="stat-sub">over {{ life_summary.count }} day{{ 's' if life_summary.count != 1 }}</span></div>
+        <div class="stat"><span class="stat-label">Lowest – highest</span>
+          <span class="stat-value">{{ life_summary.lowest|num }} – {{ life_summary.highest|num }}</span><span class="stat-sub">{{ m.unit }}</span></div>
+        <div class="stat"><span class="stat-label">On target ({{ m.goal }})</span>
+          <span class="stat-value">{{ life_summary.on_target }}<small> / {{ life_summary.count }}</small></span><span class="stat-sub">days</span></div>
+      </div>
+      {% if life_summary.count > 1 %}{{ ui.chart_svg(life_chart, m.label, m.unit, 'Target (' ~ m.goal ~ ')') }}
+        {% if life_summary.count > 90 %}<p class="small muted">The chart shows your last 90 entries.</p>{% endif %}
+      {% endif %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Date</th><th class="num">{{ m.label }} ({{ m.unit }})</th><th>Target</th><th>Change since previous</th></tr></thead>
+          <tbody>
+          {% for r in life_rows %}
+          <tr>
+            <td class="nowrap">{{ r.record_date|nice_date }}</td>
+            <td class="num">{{ r.val|num }}</td>
+            <td><span class="pill {{ r.state }}">{{ ui.state_label(r.state) }}</span></td>
+            <td>{{ ui.trend(r) }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty">No {{ m.label|lower }} entries yet. <a href="{{ url_for('lifestyle_page') }}#add">Log a day →</a></p>
+    {% endif %}
+  {% else %}
+    <p class="empty">Choose a measure to see your daily values over time.</p>
+  {% endif %}
+</section>
+{% endblock %}

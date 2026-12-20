@@ -1,0 +1,164 @@
+{% extends "hospital/hospital_base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Patient record{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('ml.staff_home') }}">Home</a> / Patient record</p>
+    <h1>{{ patient.name }}</h1>
+    <p class="muted">{{ patient.gender|capitalize }} · {{ age }} years (born {{ patient.date_of_birth|nice_date }}) · MediLocker {{ r.locker }}
+      · access until <b>{{ r.expires_at|nice_datetime }}</b></p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ml.staff_patient_fhir', request_id=r.request_id) }}">Download for your system (FHIR)</a>
+  </div>
+</div>
+
+{% if r.kind == 'EMERGENCY' %}
+<div class="notice warning"><b>Emergency access (break-glass): emergency summary only.</b> Reason: "{{ r.reason }}". Confirmed by {{ r.confirmer_name }}.
+  The patient and their guardians have been told, and your hospital admin reviews it.</div>
+{% endif %}
+
+<nav class="tabs" aria-label="Sections">
+  {% for s in sections %}
+    <a href="{{ url_for('ml.staff_patient', request_id=r.request_id, section=s) }}" {% if s == section %}class="active" aria-current="page"{% endif %}>{{ labels[s]|capitalize }}</a>
+  {% endfor %}
+</nav>
+{% if private %}<p class="notice info small">The patient chose to also show records they marked private.</p>{% endif %}
+<p class="small muted">Opening a section is recorded in the patient's access log, with your name and the time.
+  Test codes: LOINC (© Regenstrief Institute, loinc.org); diagnosis codes: WHO ICD-10.</p>
+
+<section class="panel">
+{% if section == 'summary' %}
+  <div class="summary-grid">
+    <div class="sum-box"><span class="stat-label">Blood group</span><span class="stat-value">{{ patient.blood_group or '—' }}</span></div>
+    <div class="sum-box {{ 'alert' if data.allergies }}">
+      <span class="stat-label">Allergies</span>
+      {% if data.allergies %}<ul>{% for a in data.allergies %}<li><b>{{ a.substance }}</b> <span class="sev-tag {{ a.severity }}">{{ a.severity|capitalize }}</span>{% if a.reaction %} · {{ a.reaction }}{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p>None recorded</p>{% endif %}
+    </div>
+    <div class="sum-box"><span class="stat-label">Active conditions</span>
+      {% if data.conditions %}<ul>{% for c in data.conditions %}<li>{{ c.name }}{% if c.diagnosed_on %} <small class="muted">since {{ c.diagnosed_on|nice_date }}</small>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p>None recorded</p>{% endif %}</div>
+    <div class="sum-box"><span class="stat-label">Current medicines</span>
+      {% if data.meds %}<ul>{% for m in data.meds %}<li><b>{{ m.name }}</b>{% if m.dose %} {{ m.dose }}{% endif %}{% if m.how_often %}, {{ m.how_often }}{% endif %}{% if m.reason %} <small class="muted">for {{ m.reason }}</small>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p>None recorded</p>{% endif %}</div>
+    <div class="sum-box"><span class="stat-label">Emergency contacts (guardians)</span>
+      {% if data.contacts %}<ul>{% for c in data.contacts %}<li>{{ c.name }} · {{ c.relationship }}{% if c.email %} · {{ c.email }}{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p>None recorded</p>{% endif %}</div>
+    <div class="sum-box"><span class="stat-label">Smoking</span>
+      <p>{{ {'NEVER': 'Never smoked', 'FORMER': 'Former smoker', 'CURRENT': 'Smokes now'}.get(patient.smoking_status, 'Not recorded') }}</p></div>
+  </div>
+  <p class="small muted">Entered by the patient in their own record; confirm anything important with them.</p>
+{% elif section == 'labs' %}
+  {% if data.abnormal %}<div class="notice warning"><b>Latest results outside the reference range:</b>
+    {% for a in data.abnormal %}{{ a.test_name }} {{ a.val|num }} {{ a.unit }} ({{ a.status|lower }}{% if a.band_label %}, {{ a.band_label|lower }}{% endif %}, {{ a.test_date|nice_date }}){{ '; ' if not loop.last }}{% endfor %}</div>{% endif %}
+  {% if data.groups %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Test</th><th class="num">Value</th><th>Status</th><th>Reference range</th><th>Date</th><th>Trend</th><th><span class="sr-only">Used</span></th></tr></thead>
+    {% for cat, items in data.groups.items() %}<tbody><tr class="group"><th colspan="7">{{ cat }}</th></tr>
+      {% for x in items %}<tr><td>{{ x.test_name }}{% if loinc.get(x.test_id) %} <span class="code-tag" title="LOINC code">{{ loinc[x.test_id][0] }}</span>{% endif %}</td><td class="num">{{ x.val|num }} <small class="muted">{{ x.unit }}</small></td>
+        <td>{{ ui.status_badge(x) }}</td><td>{{ ui.range_of(x) }}</td><td class="nowrap">{{ x.test_date|nice_date }}</td>
+        <td>{% if data.trends.get(x.test_id) %}<svg class="spark" width="120" height="28" viewBox="0 0 120 28" role="img" aria-label="Last {{ data.counts[x.test_id] }} results of {{ x.test_name }}"><polyline points="{{ data.trends[x.test_id] }}"/></svg>{% else %}<span class="muted small">one result</span>{% endif %}</td>
+        <td>{% if x.test_id in reused %}<span class="small muted">used, not repeated</span>{% else %}<form method="post" action="{{ url_for('ml.staff_reuse_result', request_id=r.request_id) }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="test_id" value="{{ x.test_id }}">
+          <button type="submit" class="btn small ghost" title="Pilot measure: you used this result instead of ordering the test again">Used, no repeat test</button></form>{% endif %}</td></tr>{% endfor %}</tbody>{% endfor %}
+  </table></div>
+  <p class="small muted">Latest value of each test, from {{ data.total }} result{{ 's' if data.total != 1 }} the patient entered from their lab reports.</p>
+  {% else %}<p class="empty">No lab results in this MediLocker.</p>{% endif %}
+{% elif section == 'history' %}
+  <h3>Conditions</h3>
+  {% if data.conditions %}<ul>{% for c in data.conditions %}<li>{{ c.name }}{% if not c.is_active %} <span class="sev-tag MILD">resolved</span>{% endif %}{% if c.diagnosed_on %} · since {{ c.diagnosed_on|nice_date }}{% endif %}{% if c.notes %} · {{ c.notes }}{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="empty">None recorded.</p>{% endif %}
+  <h3>Medicines and supplements, past and present</h3>
+  {% if data.meds %}<div class="table-wrap"><table class="data"><thead><tr><th>Name</th><th>Dose</th><th>For</th><th>From</th><th>Until</th></tr></thead><tbody>
+    {% for m in data.meds %}<tr><td>{{ m.name }}{% if m.kind == 'SUPPLEMENT' %} <small class="muted">supplement</small>{% endif %}</td><td>{{ m.dose or '' }}{% if m.how_often %}, {{ m.how_often }}{% endif %}</td>
+      <td>{{ m.reason or '' }}</td><td class="nowrap">{{ m.start_date|nice_date if m.start_date else '—' }}</td><td class="nowrap">{{ m.end_date|nice_date if m.end_date else 'still taking' }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="empty">None recorded.</p>{% endif %}
+{% elif section == 'lifestyle' %}
+  {% if data.month %}<ul class="targets">{% for it in data.month['items'] %}{{ ui.target_row(it) }}{% endfor %}</ul>
+    <p class="small muted">Averages of {{ data.month.days }} logged day{{ 's' if data.month.days != 1 }} in the last 30 days.</p>
+  {% else %}<p class="empty">Nothing logged in the last 30 days.</p>{% endif %}
+{% elif section == 'documents' %}
+  {% if data.docs %}<div class="table-wrap"><table class="data">
+    <thead><tr><th>Document</th><th>Kind</th><th>Date</th></tr></thead>
+    <tbody>{% for d in data.docs %}<tr><td><a href="{{ url_for('ml.staff_document', request_id=r.request_id, doc_id=d.document_id) }}">{{ d.title }}</a></td>
+      <td>{{ data.categories.get(d.category, d.category) }}</td><td class="nowrap">{{ d.doc_date|nice_date if d.doc_date else '—' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="small muted">Files uploaded by the patient. Each download is recorded in the patient's access log.</p>
+  {% else %}<p class="empty">No documents shared.</p>{% endif %}
+{% elif section == 'visits' %}
+  {% if data.visits %}<ul class="ml-list">{% for v in data.visits %}
+    <li class="ml-card record"><div>
+      <p><b>{{ v.visit_date|nice_date }} · {{ v.hospital_name }}</b> · {{ v.by }}</p><p><b>{{ v.diagnosis }}</b>{% if v.icd10_code %} <span class="code-tag" title="ICD-10 code">{{ v.icd10_code }}</span>{% endif %}</p>
+      {% if v.treatment %}<p class="small"><b>Treatment:</b> {{ v.treatment }}</p>{% endif %}
+      {% if v.notes %}<p class="small"><b>Notes:</b> {{ v.notes }}</p>{% endif %}
+      {% if v.follow_up %}<p class="small"><b>Follow-up:</b> {{ v.follow_up|nice_date }}</p>{% endif %}</div>
+      <span class="seal {{ 'ok' if v.sealed else 'bad' }}">{{ 'Signed' if v.sealed else 'Changed after signing!' }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="empty">No visit records from any hospital yet.</p>{% endif %}
+{% endif %}
+</section>
+
+<section class="panel" id="reported">
+  <h2>History told in person</h2>
+  {% if reported %}
+    <ul class="ml-list">{% for e in reported %}
+      <li class="ml-card"><div>
+        <p class="small muted">{{ e.created_at|nice_datetime }} · {{ e.hospital_name }} · told by <b>{{ e.reporter_name }}</b>{% if e.relationship %} ({{ e.relationship|lower }}){% endif %}{% if e.reporter_type == 'PATIENT' %} (the patient){% endif %} · written down by {{ e.staff_name }}</p>
+        <p><b>{{ categories[e.category] }}:</b> {{ e.text }}</p></div>
+        {% if e.verified_at %}<span class="seal ok">Verified by {{ e.verifier_name }}</span>
+        {% elif can_visit and e.hospital_id == g.staff.hospital_id %}
+          <form method="post" action="{{ url_for('ml.staff_verify_history', request_id=r.request_id, entry_id=e.entry_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="section" value="{{ section }}">
+            <button type="submit" class="btn small">Mark verified</button></form>
+        {% else %}<span class="seal pending">Not verified</span>{% endif %}
+      </li>{% endfor %}</ul>
+  {% else %}<p class="empty">Nothing recorded yet.</p>{% endif %}
+
+  {% if can_history %}
+  <h3 id="history">Write down what you are told</h3>
+  {% if errors.history %}<p class="form-error" role="alert">{{ errors.history }}</p>{% endif %}
+  <form method="post" action="{{ url_for('ml.staff_add_history', request_id=r.request_id) }}" class="form-grid" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="section" value="{{ section }}">
+    <div class="field"><label for="reporter_type">Who is telling you</label>
+      <select id="reporter_type" name="reporter_type">{% for k, v in reporters.items() %}<option value="{{ k }}" {% if form.get('reporter_type') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="guardian_id">Guardian <span class="optional">if a guardian</span></label>
+      <select id="guardian_id" name="guardian_id"><option value="">—</option>{% for gd in guardians %}<option value="{{ gd.user_id }}">{{ gd.name }} ({{ gd.relationship|lower }})</option>{% endfor %}</select></div>
+    <div class="field"><label for="reporter_name">Name <span class="optional">if someone else</span></label>
+      <input id="reporter_name" type="text" name="reporter_name" maxlength="100" value="{{ form.get('reporter_name', '') }}"></div>
+    <div class="field"><label for="relationship">Relationship <span class="optional">if someone else</span></label>
+      <input id="relationship" type="text" name="relationship" maxlength="30" value="{{ form.get('relationship', '') }}" placeholder="e.g. neighbour"></div>
+    <div class="field"><label for="category">About</label>
+      <select id="category" name="category">{% for k, v in categories.items() %}<option value="{{ k }}" {% if form.get('category') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="field full"><label for="text">What they said</label>
+      <textarea id="text" name="text" rows="3" maxlength="1000">{{ form.get('text', '') }}</textarea></div>
+    <div class="field full"><button type="submit" class="btn">Save</button></div>
+  </form>
+  {% endif %}
+</section>
+
+{% if can_visit %}
+<section class="panel" id="visit">
+  <h2>Add a visit record</h2>
+  <p class="small muted">It goes into the patient's MediLocker, signed by your hospital. It cannot be edited afterwards; add a new record to correct it.</p>
+  {% if errors.visit %}<p class="form-error" role="alert">{{ errors.visit }}</p>{% endif %}
+  <form method="post" action="{{ url_for('ml.staff_add_visit', request_id=r.request_id) }}" class="form-grid" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="section" value="{{ section }}">
+    <div class="field"><label for="visit_date">Visit date</label>
+      <input id="visit_date" type="date" name="visit_date" value="{{ form.get('visit_date') or today }}" max="{{ today }}"></div>
+    <div class="field"><label for="follow_up">Follow-up <span class="optional">optional</span></label>
+      <input id="follow_up" type="date" name="follow_up" value="{{ form.get('follow_up', '') }}"></div>
+    <div class="field full"><label for="diagnosis">Diagnosis or reason for the visit</label>
+      <input id="diagnosis" type="text" name="diagnosis" maxlength="255" value="{{ form.get('diagnosis', '') }}"></div>
+    <div class="field"><label for="icd10_code">ICD-10 code <span class="optional">optional</span></label>
+      <input id="icd10_code" type="text" name="icd10_code" maxlength="7" list="icd10-list" placeholder="e.g. I10" autocapitalize="characters" value="{{ form.get('icd10_code', '') }}">
+      <datalist id="icd10-list">{% for code, label in icd10 %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</datalist></div>
+    <div class="field full"><label for="treatment">Treatment and prescription <span class="optional">optional</span></label>
+      <textarea id="treatment" name="treatment" rows="3" maxlength="2000">{{ form.get('treatment', '') }}</textarea></div>
+    <div class="field full"><label for="notes">Notes <span class="optional">optional</span></label>
+      <textarea id="notes" name="notes" rows="2" maxlength="2000">{{ form.get('notes', '') }}</textarea></div>
+    <div class="field full"><button type="submit" class="btn primary">Sign and add</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

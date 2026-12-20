@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Read a lab report{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('health_data') }}">Results</a> / Read a lab report</p>
+    <h1>Read a lab report PDF</h1>
+    <p class="muted">The app finds the test names and values in your report and fills in the lab report form. You check every value before anything is saved.</p>
+  </div>
+</div>
+
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+<div class="two-col">
+  <section class="panel">
+    <h2>Upload the PDF</h2>
+    <form method="post" enctype="multipart/form-data" class="stack" novalidate>
+      {{ ui.csrf() }}
+      <div class="field"><label for="report">Lab report <span class="optional">PDF or FHIR file (.json), up to {{ max_mb }} MB</span></label>
+        <input id="report" type="file" name="report" accept="application/pdf,.pdf,application/json,application/fhir+json,.json">
+        <small class="hint">Use the PDF your lab emailed or put on its website. Scans and photos cannot be read yet.</small></div>
+      <button type="submit" class="btn primary">Read the report</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Or paste the text</h2>
+    <form method="post" class="stack" novalidate>
+      {{ ui.csrf() }}
+      <div class="field"><label for="text">Report text</label>
+        <textarea id="text" name="text" rows="9" maxlength="200000" placeholder="HAEMOGLOBIN   13.1   g/dL   13.0 - 17.0&#10;Glucose - Fasting   96   mg/dL   70 - 100&#10;...">{{ pasted }}</textarea>
+        <small class="hint">From a lab website or email: select the results, copy, and paste here.</small></div>
+      <button type="submit" class="btn">Read the text</button>
+    </form>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>How it works</h2>
+  <ul class="checklist">
+    <li>Each line is checked for one of the 48 tests the app knows, under the names labs commonly use (for example <i>SGPT</i> for ALT, <i>TLC</i> for white cells, <i>Glucose - Fasting</i>).</li>
+    <li>Values in other units are converted and say so in their note: glucose and cholesterol in mmol/L, creatinine in µmol/L, vitamin D in nmol/L,
+      platelets in lakhs, white cells in thousands, and urea is turned into BUN.</li>
+    <li>The sample collection date is used as the report date when the report shows one (never the date of birth).</li>
+    <li>Ratios, calculated averages and sub-results such as direct bilirubin or VLDL are left out.</li>
+    <li><b>Your file is read in memory and not stored.</b> Only the values you save on the next page are kept.</li>
+  </ul>
+  <p class="small muted">Reading a report can go wrong, for example when a table is printed in an unusual layout. That is why every value is shown for checking, with the line it came from.</p>
+</section>
+{% endblock %}

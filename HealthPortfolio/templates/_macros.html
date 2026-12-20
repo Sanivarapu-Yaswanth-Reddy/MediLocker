@@ -1,0 +1,95 @@
+{# Small reusable pieces. Import with:  {% import "_macros.html" as ui %} #}
+
+{% macro csrf() -%}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{% macro badge(status, combined=false) -%}
+  {%- set labels = {'LOW': 'Low', 'NORMAL': 'In range', 'HIGH': 'High', 'NO RANGE': 'No range'} -%}
+  <span class="badge {{ status|replace(' ', '') }}"
+        {% if status == 'NO RANGE' %}title="There is no reference range for this test at your age and gender."{% endif %}
+        {% if combined %}title="Uses the combined male and female range."{% endif %}>
+    {{- labels.get(status, status) -}}{% if combined %}*{% endif %}</span>
+{%- endmacro %}
+
+{# the status badge of an evaluated result: a HIGH value in a borderline band says "Borderline" #}
+{% macro status_badge(r) -%}
+  {%- if r.band_level == 'BORDER' -%}
+    <span class="badge BORDER" title="{{ r.band_label }}">Borderline{% if r.combined %}*{% endif %}</span>
+  {%- else -%}{{ badge(r.status, r.combined) }}{%- endif -%}
+{%- endmacro %}
+
+{% macro state_label(state) -%}
+  {{- {'ok': 'On target', 'below': 'Below', 'above': 'Above', 'over': 'Over', 'none': 'No target'}.get(state, '') -}}
+{%- endmacro %}
+
+{% macro target_row(it) -%}
+  <li>
+    <span class="name">{{ it.m.label }}</span>
+    {% if it.avg is not none %}
+      <span class="value">{{ it.avg|num(it.m.places) }} <small>{{ it.m.short }}{{ '/day' if it.m.kind != 'range' or it.key == 'sleep_hours' }}</small></span>
+      <span class="bar"><span class="fill {{ it.state or 'none' }} w{{ it.pct }}"></span></span>
+      <span class="meta {{ it.state or 'none' }}">{% if it.state %}{{ state_label(it.state) }} ({{ it.m.goal }}){% else %}{{ it.m.goal|capitalize }}{% endif %}</span>
+    {% else %}
+      <span class="value muted">—</span><span class="bar"></span><span class="meta muted">Not logged</span>
+    {% endif %}
+  </li>
+{%- endmacro %}
+
+{% macro range_of(r) -%}
+  {%- if r.status == 'NO RANGE' -%}<span class="muted">—</span>
+  {%- else -%}{{ range_text(r.low, r.high) }}{%- endif -%}
+{%- endmacro %}
+
+{% macro trend(r) -%}
+  {%- if r.trend == 'First' -%}<span class="trend First">first</span>
+  {%- elif r.trend == 'Same' -%}<span class="trend Same">no change</span>
+  {%- else -%}
+    <span class="trend {{ r.trend }}">{{ '▲' if r.trend == 'Up' else '▼' }}
+      {{ '+' if r.change > 0 }}{{ r.change|num }}{% if r.pct is not none %} ({{ '+' if r.pct > 0 }}{{ r.pct }}%){% endif %}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro delete_form(action, what) -%}
+  <form method="post" action="{{ action }}" class="inline" data-confirm="Delete {{ what }}? This cannot be undone.">
+    {{ csrf() }}
+    <button type="submit" class="btn small danger-ghost" aria-label="Delete {{ what }}">Delete</button>
+  </form>
+{%- endmacro %}
+
+{% macro pager(p) -%}
+  {% if p.pages > 1 %}
+  <nav class="pager" aria-label="Pages">
+    {% if p.page > 1 %}<a class="btn small ghost" href="{{ page_url(p.page - 1) }}">← Newer</a>{% endif %}
+    <span class="muted">Page {{ p.page }} of {{ p.pages }} · {{ p.total }} total</span>
+    {% if p.page < p.pages %}<a class="btn small ghost" href="{{ page_url(p.page + 1) }}">Older →</a>{% endif %}
+  </nav>
+  {% endif %}
+{%- endmacro %}
+
+{% macro chart_svg(c, title, unit, band_label='Reference range') -%}
+  {% if c %}
+  <figure class="chart">
+    <svg viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ title }} chart">
+      <title>{{ title }}</title>
+      {% if c.band %}<rect class="band" x="{{ c.left }}" y="{{ c.band.y }}" width="{{ c.right - c.left }}" height="{{ c.band.h }}"></rect>{% endif %}
+      {% for t in c.yticks %}
+        <line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ t.y }}" y2="{{ t.y }}"></line>
+        <text class="tick" x="{{ c.left - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>
+      {% endfor %}
+      <line class="axis" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.bottom }}" y2="{{ c.bottom }}"></line>
+      {% for t in c.xticks %}
+        <text class="tick" x="{{ t.x }}" y="{{ c.bottom + 20 }}" text-anchor="{{ t.anchor }}">{{ t.label }}</text>
+      {% endfor %}
+      {% if c.dots|length > 1 %}<polyline class="line" points="{{ c.line }}"></polyline>{% endif %}
+      {% for d in c.dots %}
+        <circle class="dot {{ d.cls }}" cx="{{ d.x }}" cy="{{ d.y }}" r="5"><title>{{ d.label }} {{ unit }}</title></circle>
+      {% endfor %}
+    </svg>
+    <figcaption class="legend">
+      {% if c.band %}<span><i class="key band"></i>{{ band_label }}</span>{% endif %}
+      <span><i class="key dotkey"></i>Your values (hover a dot for the date)</span>
+    </figcaption>
+  </figure>
+  {% endif %}
+{%- endmacro %}

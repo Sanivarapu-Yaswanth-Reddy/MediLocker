@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Guidance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Guidance</h1>
+    <p class="muted">General tips for your latest results that are outside their reference range.</p>
+  </div>
+  {% if items %}<div class="actions"><button type="button" class="btn ghost" data-print>Print</button></div>{% endif %}
+</div>
+
+<div class="notice info">
+  This is general information based on reference ranges. It is <b>not a diagnosis or medical advice</b>.
+  One result outside a range is often not a problem, and labs use different ranges. Please talk to a doctor about your results,
+  and do not start or stop medicines or supplements without asking them.
+</div>
+
+{% if total_tests == 0 %}
+  <p class="empty">You have no results yet. <a href="{{ url_for('health_data') }}#add">Add your first result</a>.</p>
+{% elif not items %}
+  <section class="panel">
+    <p class="empty good">✓ Your latest result for each of your {{ total_tests }} test{{ 's' if total_tests != 1 }} is within its reference range{% if no_range %} or has no range{% endif %}.</p>
+  </section>
+{% else %}
+  <div class="guidance-list">
+  {% for r in items %}
+    <article class="panel guidance {{ r.status }}">
+      <header>
+        <h2>{{ r.test_name }} {{ ui.status_badge(r) }}</h2>
+        {% if r.band_label %}<p><b>{{ r.band_label }}.</b></p>{% endif %}
+        <p class="muted">Your latest value: <b>{{ r.val|num }} {{ r.unit }}</b> on {{ r.test_date|nice_date }} · reference range {{ range_text(r.low, r.high) }} {{ r.unit }}
+          · <a href="{{ url_for('history_page', test_id=r.test_id) }}">history</a></p>
+      </header>
+      {% if r.g and (r.g.food_advice or r.g.lifestyle_advice or r.g.doctor_note) %}
+        <dl class="advice">
+          {% if r.g.food_advice %}<div><dt>Food</dt><dd>{{ r.g.food_advice }}</dd></div>{% endif %}
+          {% if r.g.lifestyle_advice %}<div><dt>Lifestyle</dt><dd>{{ r.g.lifestyle_advice }}</dd></div>{% endif %}
+          {% if r.g.doctor_note %}<div class="doctor"><dt>Doctor</dt><dd>{{ r.g.doctor_note }}</dd></div>{% endif %}
+        </dl>
+      {% else %}
+        <p>No specific tips are stored for a {{ r.status|lower }} {{ r.test_name }} result. Please discuss it with a doctor.</p>
+      {% endif %}
+    </article>
+  {% endfor %}
+  </div>
+{% endif %}
+
+{% if no_range %}
+  <p class="small muted">No reference range (so no guidance) for: {{ no_range|map(attribute='test_name')|join(', ') }}.</p>
+{% endif %}
+{% endblock %}

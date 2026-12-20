@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Edit result{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('health_data') }}">Results</a> / Edit</p>
+    <h1>Edit {{ rec.test_name }}</h1>
+    <p class="muted">Saved value: {{ rec.val|num }} {{ rec.unit }} on {{ rec.test_date|nice_date }}.
+      To change the test itself, delete this result and add a new one.</p>
+  </div>
+</div>
+
+<section class="panel narrow">
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="form-grid" novalidate data-validate data-result-form>
+    {{ ui.csrf() }}
+    <input type="hidden" value="{{ rec.test_id }}" data-test-select>
+    <div class="field full">
+      <div id="test-hint" class="test-hint" aria-live="polite" data-test-hint></div>
+    </div>
+    {% with unit=rec.unit, editing=True %}{% include "_result_form_fields.html" %}{% endwith %}
+    <div class="field full row">
+      <button type="submit" class="btn primary">{{ 'Save anyway' if warnings else 'Save changes' }}</button>
+      <a class="btn ghost" href="{{ url_for('health_data') }}">Cancel</a>
+    </div>
+  </form>
+  <script type="application/json" id="test-info">{{ test_info|tojson }}</script>
+</section>
+{% endblock %}

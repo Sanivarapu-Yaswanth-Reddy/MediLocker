@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Medicine chart{% endblock %}
+{% block body_class %}report-page{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('record_page') }}">My record</a> / Medicine chart</p>
+    <h1>Medicine chart</h1>
+    <p class="muted">Print it and tick each dose as you take it. Set the times for each medicine on <a href="{{ url_for('record_page') }}#medicines">My record</a>.</p>
+  </div>
+  <div class="actions"><button type="button" class="btn primary" data-print>Print</button></div>
+</div>
+<article class="panel">
+  <h2 class="print-only">Medicine chart · {{ g.user.name }}</h2>
+  {% set timed = meds|selectattr('dose_times')|list %}
+  {% if timed %}
+  <div class="table-wrap"><table class="data dose-chart">
+    <thead><tr><th>Medicine</th><th>When</th>{% for d in days %}<th>{{ d.strftime('%a %d') }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for m in timed %}{% for s in m.dose_times.split(',') if s in slots %}
+      <tr><td>{% if loop.first %}<b>{{ m.name }}</b>{% if m.dose %} {{ m.dose }}{% endif %}{% endif %}</td><td>{{ slots[s] }}</td>
+        {% for d in days %}<td class="tick-box" aria-label="{{ d|nice_date }}">☐</td>{% endfor %}</tr>
+    {% endfor %}{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">No medicine has its times set yet. Add the times when you add a medicine on My record.</p>{% endif %}
+  {% set untimed = meds|rejectattr('dose_times')|list %}
+  {% if untimed %}<p class="small muted">Without times: {% for m in untimed %}{{ m.name }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+</article>
+{% endblock %}

@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Today{% endblock %}
+{% block content %}
+{#- Today (design 6.0). One question per screen: "how am I, and what should I do next?"
+    Summary first, then the few things that need you, then everything else further down. -#}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ today|nice_date }}</p>
+    <h1>{{ _(greeting) }}, {{ user.name.split(' ')[0] }}</h1>
+  </div>
+</div>
+
+{% if needs_recovery_code %}
+<div class="notice warning">
+  <b>No recovery code yet.</b> Without one you cannot reset a forgotten password.
+  <a href="{{ url_for('profile') }}#recovery">Create one in Profile</a>.
+</div>
+{% endif %}
+
+{% if ring %}
+<section class="panel hero" aria-label="Summary">
+  <svg class="ring" viewBox="0 0 100 100" role="img" aria-label="{{ ring.in_range }} of {{ tests_tracked }} latest results in range">
+    <circle class="ring-track" cx="50" cy="50" r="42"/>
+    <circle class="ring-value{{ ' some-off' if ring.off }}" cx="50" cy="50" r="42" stroke-dasharray="{{ ring.dash }} {{ ring.length }}" transform="rotate(-90 50 50)"/>
+    <text class="ring-text" x="50" y="51" text-anchor="middle">{{ ring.pct }}%</text>
+    <text class="ring-sub" x="50" y="67" text-anchor="middle">{{ _('in range') }}</text>
+  </svg>
+  <div>
+    {% if ring.off %}
+      <h2>{{ (_('{n} results need a look') if ring.off != 1 else _('1 result needs a look')).format(n=ring.off) }}</h2>
+      <p>{% if borderline %}{{ _('{a} of your {t} latest results are in range, {b} borderline.').format(a=ring.in_range, t=tests_tracked, b=borderline) }}
+        {%- else %}{{ _('{a} of your {t} latest results are in range.').format(a=ring.in_range, t=tests_tracked) }}{% endif %}
+        {{ _('The ones to look at are just below.') }}</p>
+    {% else %}
+      <h2>{{ _('All {t} latest results are in range').format(t=tests_tracked) }}</h2>
+      <p>{{ _('Nothing needs your attention. Keep adding new reports as you get them.') }}</p>
+    {% endif %}
+    {% if last_result %}<p class="small">{{ (_('Newest result: {ago} · {n} results saved') if total_records != 1 else _('Newest result: {ago} · 1 result saved')).format(ago=_(last_result|ago), n=total_records) }}</p>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+<nav class="quick" aria-label="Add">
+  <a class="primary" href="{{ url_for('lab_report') }}">{{ icon('plus') }}<span>{{ _('Add lab report') }}<br><small>{{ _('All tests from one report') }}</small></span></a>
+  <a href="{{ url_for('import_report') }}">{{ icon('upload') }}<span>{{ _('Read a report') }}<br><small>{{ _('From a PDF or FHIR file') }}</small></span></a>
+  <a href="{{ url_for('health_data') }}#add">{{ icon('results') }}<span>{{ _('Add one result') }}<br><small>{{ _('Like blood pressure 120/80') }}</small></span></a>
+  <a href="{{ url_for('lifestyle_page') }}#add">{{ icon('lifestyle') }}<span>{{ _('Log today') }}<br><small>{{ _('Sleep, steps, weight') }}</small></span></a>
+</nav>
+
+{% if not tests_tracked %}
+  <section class="panel onboarding">
+    <h2>Get started in four steps</h2>
+    <ol class="steps">
+      <li><b>Add your latest lab report</b>: pick the report date, then type each value next to its test. Empty boxes are skipped.
+          <a href="{{ url_for('lab_report') }}">Add a lab report →</a> or <a href="{{ url_for('import_report') }}">read it from a PDF →</a></li>
+      <li><b>Log a day</b> of sleep, exercise, water and steps. <a href="{{ url_for('lifestyle_page') }}#add">Log today →</a></li>
+      <li><b>Check your profile</b>: height and weight give you a BMI, and smoking status is used for your heart risk. <a href="{{ url_for('profile') }}">Open profile →</a></li>
+      <li><b>Add your conditions, allergies and medicines</b> so your check-up plan and heart risk fit you. <a href="{{ url_for('record_page') }}">Open my record →</a></li>
+    </ol>
+  </section>
+{% endif %}
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>{{ _('Needs attention') }}</h2>
+      {% if attention %}<a href="{{ url_for('guidance_page') }}">{{ _('Guidance') }} →</a>{% endif %}
+    </div>
+    {% if attention %}
+      <ul class="up-next">
+        {% for r in attention %}
+        <li><a href="{{ url_for('history_page', test_id=r.test_id) }}">
+          <span class="glyph {{ 'high' if r.status == 'HIGH' and r.band_level != 'BORDER' else 'low' }}">{{ icon('results') }}</span>
+          <span class="body"><span class="title">{{ r.test_name }} · {{ r.val|num }} <small class="muted">{{ r.unit }}</small></span>
+            <span class="sub">{{ ui.status_badge(r) }} range {{ range_text(r.low, r.high) }}{% if r.band_label %} · {{ r.band_label|lower }}{% endif %} · {{ r.test_date|ago }}</span></span>
+          {{ icon('chevron', 'go') }}</a></li>
+        {% endfor %}
+      </ul>
+    {% elif tests_tracked %}
+      <p class="empty good">✓ Your latest result for every test is within its reference range.</p>
+    {% else %}
+      <p class="empty">Results outside their reference range will show here.</p>
+    {% endif %}
+    {% if stale %}
+      <p class="small muted">{{ stale|length }} of your latest results {{ 'is' if stale|length == 1 else 'are' }} more than a year old:
+        {{ stale|map(attribute='test_name')|join(', ') }}. Ask your doctor whether a new test is needed.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>{{ _('Coming up') }}</h2>
+      <a href="{{ url_for('checkups_page') }}">{{ _('Check-ups') }} →</a>
+    </div>
+    {% if due %}
+      <ul class="up-next">
+        {% for c in due %}
+        <li><a href="{{ url_for('checkups_page') }}">
+          <span class="glyph {{ 'high' if c.state == 'overdue' else 'low' if c.state == 'missing' else 'info' }}">{{ icon('checkups') }}</span>
+          <span class="body"><span class="title">{{ c.name }}</span>
+            <span class="sub">{% if c.state == 'overdue' %}Overdue since {{ c.due|nice_date }}{% elif c.state == 'missing' %}No record yet{% else %}Due {{ c.due|nice_date }}{% endif %}</span></span>
+          {{ icon('chevron', 'go') }}</a></li>
+        {% endfor %}
+      </ul>
+      {% if due_total > due|length %}<p class="small muted">{{ due_total - due|length }} more on the Check-ups page.</p>{% endif %}
+    {% else %}
+      <p class="empty good">✓ Nothing due in the next two months.</p>
+    {% endif %}
+  </section>
+</div>
+
+{% if today_doses %}
+<section class="panel" id="doses">
+  <div class="panel-head"><h2>{{ _("Today's medicines") }}</h2>
+    {% if dose_adherence[1] %}<span class="small muted">Last 7 days: {{ dose_adherence[0] }} of {{ dose_adherence[1] }} doses ticked</span>{% endif %}
+    <a href="{{ url_for('phone.medicine_chart') }}">{{ _('Medicine chart') }} →</a></div>
+  <ul class="dose-list">{% for d in today_doses %}
+    <li><form method="post" action="{{ url_for('phone.mark_dose') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="id" value="{{ d.med.medication_id }}"><input type="hidden" name="slot" value="{{ d.slot }}">
+      <button type="submit" class="btn small {{ 'primary' if d.taken else '' }}" aria-pressed="{{ 'true' if d.taken else 'false' }}">{% if d.taken %}{{ icon('check') }} Taken{% else %}Mark taken{% endif %}</button></form>
+      <span><span class="muted">{{ d.label }}</span> · <b>{{ d.med.name }}</b>{% if d.med.dose %} {{ d.med.dose }}{% endif %}</span></li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>{{ _('Lifestyle') }} · last 7 days</h2>
+      <a href="{{ url_for('lifestyle_page') }}">Open →</a>
+    </div>
+    {% if week %}
+      <ul class="targets">
+        {% for it in week['items'] %}{{ ui.target_row(it) }}{% endfor %}
+      </ul>
+      <p class="small muted">Averages of the {{ week.days }} day{{ 's' if week.days != 1 }} you logged this week.</p>
+    {% else %}
+      <p class="empty">Nothing logged this week. <a href="{{ url_for('lifestyle_page') }}#add">Log today →</a></p>
+    {% endif %}
+  </section>
+
+  <section class="stats compact" aria-label="Numbers">
+    <div class="stat">
+      <span class="stat-label">Results saved</span>
+      <span class="stat-value">{{ total_records }}</span>
+      <span class="stat-sub">{{ tests_tracked }} different test{{ 's' if tests_tracked != 1 }}</span>
+    </div>
+    <a class="stat link {{ 'alerting' if open_alert_count }}" href="{{ url_for('alerts_page') }}">
+      <span class="stat-label">Open alerts</span>
+      <span class="stat-value">{{ open_alert_count }}</span>
+      <span class="stat-sub">{{ 'View alerts →' if open_alert_count else 'Nothing to review' }}</span>
+    </a>
+    <div class="stat">
+      <span class="stat-label">Latest results in range</span>
+      <span class="stat-value">{{ counts['NORMAL'] }}<small> / {{ tests_tracked }}</small></span>
+      {% if tests_tracked %}
+      <div class="meter" aria-label="{{ counts['NORMAL'] }} in range, {{ counts['LOW'] }} low, {{ counts['HIGH'] }} high, {{ counts['NO RANGE'] }} without a range">
+        {% for s, cls in [('NORMAL', 'NORMAL'), ('LOW', 'LOW'), ('HIGH', 'HIGH'), ('NO RANGE', 'NORANGE')] %}
+          {% if counts[s] %}<span class="seg {{ cls }} w{{ ((counts[s] / tests_tracked) * 20)|round|int * 5 }}"></span>{% endif %}
+        {% endfor %}
+      </div>
+      <span class="stat-sub">{{ counts['LOW'] }} low · {{ counts['HIGH'] }} high{% if counts['NO RANGE'] %} · {{ counts['NO RANGE'] }} no range{% endif %}</span>
+      {% else %}<span class="stat-sub">No results yet</span>{% endif %}
+    </div>
+    <div class="stat">
+      <span class="stat-label">BMI</span>
+      {% if body %}
+        <span class="stat-value">{{ body[0] }}</span>
+        <span class="stat-sub"><span class="badge {{ body[2] }}">{{ body[1] }}</span></span>
+      {% else %}
+        <span class="stat-value muted">—</span>
+        <span class="stat-sub"><a href="{{ url_for('profile') }}">Add height and weight</a></span>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+{% if by_category %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>{{ _('Your latest result for each test') }}</h2>
+    <a href="{{ url_for('health_data') }}">{{ _('All results') }} →</a>
+  </div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Test</th><th class="num">Value</th><th>Status</th><th>Reference range</th><th>Date</th></tr></thead>
+      {% for cat, items in by_category.items() %}
+      <tbody>
+        <tr class="group"><th colspan="5">{{ cat }}</th></tr>
+        {% for r in items %}
+        <tr>
+          <td><a href="{{ url_for('history_page', test_id=r.test_id) }}">{{ r.test_name }}</a></td>
+          <td class="num">{{ r.val|num }} <small class="muted">{{ r.unit }}</small></td>
+          <td>{{ ui.status_badge(r) }}</td>
+          <td>{{ ui.range_of(r) }}</td>
+          <td><span title="{{ r.test_date|nice_date }}">{{ r.test_date|ago }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% endfor %}
+    </table>
+  </div>
+  {% if counts['NO RANGE'] %}<p class="small muted">"No range" means the app has no reference range for that test at your age and gender (for example biotin, or cholesterol under age 20).</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

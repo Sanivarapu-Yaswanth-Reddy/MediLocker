@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="{{ 'hi' if g.get('lang') == 'hi' else 'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Home{% endblock %} · MediLocker</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="manifest" href="{{ url_for('manifest') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c0c0e" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body class="{% if session.get('user_id') %}with-nav {% endif %}{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to content</a>
+  {#- Navigation (design 6.0): a sidebar on large screens, a tab bar on phones, the rest under "More".
+      Names start with _nav so they never clash with a page's own variables. -#}
+  {% set _nav_results = ('health_data', 'edit_health_record', 'lab_report', 'import_report') %}
+  {% set _nav_record = ('record_page', 'docs.documents', 'phone.medicine_chart') %}
+  {% set _nav_locker = ('ml.locker', 'ml.locker_card', 'share.share') %}
+  {% set _nav_account = ('profile', 'two_step', 'rights_page') %}
+  {% if session.get('user_id') %}
+  <aside class="sidebar" aria-label="{{ _('Main') }}">
+    <a class="brand" href="{{ url_for('dashboard') }}">
+      <img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="30" height="30">
+      <span>MediLocker</span>
+    </a>
+    <nav class="side-nav">
+      {% macro side(endpoint, label, ico, also=()) -%}
+        {%- set on = request.endpoint == endpoint or request.endpoint in also -%}
+        <a class="side-link{{ ' active' if on }}" href="{{ url_for(endpoint) }}"{% if on %} aria-current="page"{% endif %}>
+          {{ icon(ico) }}<span>{{ _(label) }}</span>{{ caller() if caller is defined }}</a>
+      {%- endmacro %}
+      {{ side('dashboard', 'Today', 'today') }}
+      <p class="side-group">{{ _('Health') }}</p>
+      {{ side('health_data', 'Results', 'results', _nav_results) }}
+      {{ side('history_page', 'History', 'history') }}
+      {{ side('lifestyle_page', 'Lifestyle', 'lifestyle', ('phone.phone_import',)) }}
+      {{ side('checkups_page', 'Check-ups', 'checkups') }}
+      <p class="side-group">{{ _('My record') }}</p>
+      {{ side('record_page', 'Conditions, medicines', 'record') }}
+      {{ side('docs.documents', 'Documents', 'document') }}
+      {{ side('phone.medicine_chart', 'Medicine chart', 'pill') }}
+      <p class="side-group">{{ _('MediLocker') }}</p>
+      {{ side('ml.locker', 'MediLocker', 'locker', ('ml.locker_card',)) }}
+      {{ side('share.share', 'Share with a doctor', 'share') }}
+      <p class="side-group">{{ _('Help') }}</p>
+      {{ side('guidance_page', 'Guidance', 'guidance') }}
+      {% call side('alerts_page', 'Alerts', 'alerts') %}{% if open_alert_count %}<span class="count" aria-label="{{ _('{n} open').format(n=open_alert_count) }}">{{ open_alert_count }}</span>{% endif %}{% endcall %}
+    </nav>
+    <div class="side-foot">
+      {{ side('fam.family', 'Family', 'family') }}
+      <a class="side-user{{ ' active' if request.endpoint in _nav_account }}" href="{{ url_for('profile') }}" title="{{ _('Profile and settings') }}">
+        <span class="avatar" aria-hidden="true">{{ (session.get('name') or '?')[:1]|upper }}</span>
+        <span><b>{{ session.get('name') }}</b><small>{{ _('Profile and settings') }}</small></span>
+      </a>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="side-link">{{ icon('logout') }}<span>{{ _("Log out") }}</span></button>
+      </form>
+    </div>
+  </aside>
+  {% endif %}
+
+  <div class="shell">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('dashboard') if session.get('user_id') else url_for('home') }}">
+        <img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="28" height="28">
+        <span>MediLocker</span>
+      </a>
+      {% if session.get('user_id') %}
+        <a class="mobile-user" href="{{ url_for('profile') }}" aria-label="{{ _('Profile and settings') }}">
+          <span class="avatar" aria-hidden="true">{{ (session.get('name') or '?')[:1]|upper }}</span></a>
+      {% elif request.endpoint not in ('login', 'register') %}
+        <span class="topbar-links"><a class="btn small ghost" href="{{ url_for('login') }}">{{ _("Log in") }}</a>
+          <a class="btn small primary" href="{{ url_for('register') }}">{{ _("Create account") }}</a></span>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if session.get('user_id') %}
+  <nav class="tabbar" aria-label="{{ _('Main') }}">
+    {% macro tab(endpoint, label, ico, also=()) -%}
+      {%- set on = request.endpoint == endpoint or request.endpoint in also -%}
+      <a class="tab-link{{ ' active' if on }}" href="{{ url_for(endpoint) }}"{% if on %} aria-current="page"{% endif %}>
+        {{ icon(ico) }}<span>{{ _(label) }}</span>{{ caller() if caller is defined }}</a>
+    {%- endmacro %}
+    {{ tab('dashboard', 'Today', 'today') }}
+    {{ tab('health_data', 'Results', 'results', _nav_results) }}
+    {{ tab('record_page', 'My record', 'record', _nav_record) }}
+    {{ tab('ml.locker', 'MediLocker', 'locker', _nav_locker) }}
+    {% set _nav_more = request.endpoint not in ('dashboard',) + _nav_results + _nav_record + _nav_locker %}
+    <a class="tab-link{{ ' active' if _nav_more }}" href="{{ url_for('more_page') }}"{% if _nav_more %} aria-current="page"{% endif %}>
+      {{ icon('more') }}<span>{{ _('More') }}</span>{% if open_alert_count %}<span class="count" aria-label="{{ _('{n} open alerts').format(n=open_alert_count) }}">{{ open_alert_count }}</span>{% endif %}</a>
+  </nav>
+  {% endif %}
+
+  <main id="main" class="container">
+    {% if demo_site %}<p class="demo-bar" role="note">{{ icon('info') }}<span>{{ _("This is a demo. Please don't enter real health information. Try it with demo_ravi / Demo1234.") }}</span></p>{% endif %}
+    {% if g.get('owner') and g.get('user') and g.user.user_id != g.owner.user_id %}
+    <div class="acting-bar" role="status">
+      <span>{% if g.get('lang') == 'hi' %}आप <b>{{ g.user.name }}</b> का रिकॉर्ड देख रहे हैं।{% else %}You are looking after <b>{{ g.user.name }}</b>'s record.{% endif %}</span>
+      <form method="post" action="{{ url_for('fam.switch') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="id" value="me"><button type="submit" class="btn small">{{ _("Switch to me") }}</button></form>
+    </div>
+    {% endif %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <div class="flashes" role="status">
+        {% for category, m in messages %}
+          <div class="flash {{ category if category in ['success', 'error', 'info', 'warning'] else 'info' }}">
+            <span>{{ m }}</span>
+            <button type="button" class="flash-close" aria-label="{{ _('Dismiss') }}" data-dismiss>&times;</button>
+          </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
+
+    {% if ml_pending %}
+      <a class="ml-banner ask" href="{{ url_for('ml.locker') }}#requests">
+        <b>{{ ml_pending[0].hospital_name }}{% if ml_pending|length > 1 %} and {{ ml_pending|length - 1 }} more{% endif %}</b>
+        {{ 'is' if ml_pending|length == 1 else 'are' }} asking to see {{ 'your' if ml_pending[0].patient_id == g.user.user_id else ml_pending[0].patient_name ~ "'s" }} health record.
+        <span>{{ _("Approve or refuse →") }}</span>
+      </a>
+    {% endif %}
+    {% for e in ml_emergencies or [] %}
+      <a class="ml-banner emergency" href="{{ url_for('ml.locker') }}#history">
+        <b>Emergency access:</b> {{ e.hospital_name }} opened {{ 'your' if e.patient_id == g.user.user_id else e.patient_name ~ "'s" }}
+        emergency summary on {{ e.created_at|nice_datetime }} without approval. <span>{{ _("See who and why →") }}</span>
+      </a>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <p>{{ _("MediLocker shows general information based on typical reference ranges, which differ between labs. It is not a diagnosis or medical advice. Always discuss your results with a doctor.") }}</p>
+    <p><a href="{{ url_for('privacy_notice') }}">{{ _("Privacy notice") }}</a>{% if g.get('user') %} · <a href="{{ url_for('rights_page') }}">{{ _("Your data rights") }}</a>{% endif %}</p>
+      <form method="post" action="{{ url_for('set_language') }}" class="lang-switch" aria-label="{{ _('Language') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+      <button type="submit" name="lang" value="en" class="btn small ghost" {% if g.get('lang') != 'hi' %}aria-pressed="true"{% endif %}>English</button>
+      <button type="submit" name="lang" value="hi" class="btn small ghost" lang="hi" {% if g.get('lang') == 'hi' %}aria-pressed="true"{% endif %}>हिन्दी</button>
+    </form>
+  </footer>
+  </div>
+</body>
+</html>

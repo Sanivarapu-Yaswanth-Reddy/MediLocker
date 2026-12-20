@@ -1,0 +1,77 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 2416 >>
+stream
+BT
+/F1 8.5 Tf
+11 TL
+30 810 Td
+(SAMPLE DIAGNOSTICS PVT. LTD.          \(made-up report for testing\)) Tj T*
+(Patient : Sample Patient          Age/Sex : 41 Y / F) Tj T*
+(Date of Birth : 12/04/1985        Ref. By : Self) Tj T*
+(Sample Collected : 02/12/2026 08:10    Reported : 03-Dec-2026) Tj T*
+() Tj T*
+(Test Name                        Result   Unit          Bio. Ref. Interval) Tj T*
+(COMPLETE BLOOD COUNT) Tj T*
+(Haemoglobin \(Hb\)                 11.4     g/dL          12.0 - 15.0   L) Tj T*
+(Total Leucocyte Count \(TLC\)      6.9      10^3/µL       4.0 - 10.0) Tj T*
+(Platelet Count                   2.6      lakhs/cumm    1.5 - 4.1) Tj T*
+(PCV \(Haematocrit\)                35.2     %             36 - 46) Tj T*
+(MCH                              26       pg            27 - 32) Tj T*
+(DIABETES) Tj T*
+(Glucose - Fasting                5.6      mmol/L        3.9 - 5.5) Tj T*
+(HbA1c \(Glycated Haemoglobin\)     5.8      %             4.0 - 5.6) Tj T*
+(Estimated Average Glucose        120      mg/dL) Tj T*
+(LIPID PROFILE) Tj T*
+(Cholesterol - Total              204      mg/dL         < 200) Tj T*
+(HDL Cholesterol - Direct         52       mg/dL         > 50) Tj T*
+(LDL Cholesterol                  128      mg/dL         < 100) Tj T*
+(VLDL Cholesterol                 24       mg/dL         < 30) Tj T*
+(Chol/HDL Ratio                   3.9) Tj T*
+(Triglycerides                    120      mg/dL         < 150) Tj T*
+(KIDNEY FUNCTION) Tj T*
+(Urea                             24       mg/dL         17 - 43) Tj T*
+(Creatinine                       62       µmol/L        45 - 90) Tj T*
+(Uric Acid                        4.9      mg/dL         2.4 - 6.0) Tj T*
+(LIVER FUNCTION) Tj T*
+(SGPT \(ALT\)                       31       U/L           < 45) Tj T*
+(SGOT \(AST\)                       28       U/L           < 43) Tj T*
+(Bilirubin Total                  0.7      mg/dL         0.3 - 1.2) Tj T*
+(Bilirubin Direct                 0.2      mg/dL         < 0.3) Tj T*
+(Albumin/Globulin Ratio           1.5) Tj T*
+(VITAMINS AND THYROID) Tj T*
+(Vitamin D, 25-Hydroxy            38       nmol/L        75 - 250) Tj T*
+(Vitamin B12                      240      pg/mL         211 - 911) Tj T*
+(TSH 3rd Generation               2.8      µIU/mL        0.4 - 4.5) Tj T*
+(hs-CRP                           < 0.5    mg/L          < 3.0) Tj T*
+(Method : CLIA 1.2) Tj T*
+() Tj T*
+(*** End of report ***) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000002709 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+2804
+%%EOF

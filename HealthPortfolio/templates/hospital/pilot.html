@@ -1,0 +1,31 @@
+{% extends "hospital/hospital_base.html" %}
+{% block title %}Pilot measures{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Pilot measures</h1>
+    <p class="muted">How MediLocker is used at {{ g.staff.hospital_name }} in the last {{ days }} days, for the pilot evaluation
+      (see the pilot kit). Counts only: no patient is named here.</p>
+  </div>
+  <div class="actions">{% for d in (30, 90, 365) %}<a class="btn small {{ 'primary' if d == days else 'ghost' }}" href="{{ url_for('ml.staff_pilot', days=d) }}">{{ d }} days</a>{% endfor %}</div>
+</div>
+<section class="panel">
+  <div class="summary-grid">
+    <div class="sum-box"><span class="stat-label">Requests to patients</span><span class="stat-value">{{ m.requests }}</span></div>
+    <div class="sum-box"><span class="stat-label">Approved</span><span class="stat-value">{{ m.approved }} ({{ m.approval_rate }})</span>
+      <p class="small">{{ m.by_code }} with the emailed code, the rest in the app</p></div>
+    <div class="sum-box"><span class="stat-label">Time to approval (median)</span><span class="stat-value">{{ m.median_minutes ~ ' min' if m.median_minutes is not none else '—' }}</span></div>
+    <div class="sum-box"><span class="stat-label">Refused</span><span class="stat-value">{{ m.refused }}</span></div>
+    <div class="sum-box"><span class="stat-label">Different patients</span><span class="stat-value">{{ m.patients }}</span></div>
+    <div class="sum-box"><span class="stat-label">Emergency (break-glass) uses</span><span class="stat-value">{{ m.emergencies }}</span></div>
+    <div class="sum-box alert"><span class="stat-label">Repeat tests avoided</span><span class="stat-value">{{ m.reused }}</span>
+      <p class="small">Doctors pressed "Used, no repeat test" in the lab view</p></div>
+    <div class="sum-box"><span class="stat-label">Record sections opened</span><span class="stat-value">{{ m.views }}</span></div>
+    <div class="sum-box"><span class="stat-label">Visit records written</span><span class="stat-value">{{ m.visits_written }}</span></div>
+    <div class="sum-box"><span class="stat-label">History written down</span><span class="stat-value">{{ m.history_written }}</span></div>
+    <div class="sum-box"><span class="stat-label">FHIR files downloaded</span><span class="stat-value">{{ m.fhir }}</span></div>
+    <div class="sum-box"><span class="stat-label">Documents downloaded</span><span class="stat-value">{{ m.documents }}</span></div>
+  </div>
+  <p class="small muted">Time saved at registration is measured on paper during the pilot (see the evaluation plan): this page gives the counts to go with it.</p>
+</section>
+{% endblock %}

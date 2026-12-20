@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}MediLocker{% endblock %}
+{% block content %}
+{% macro req_line(r) -%}
+  <b>{{ r.hospital_name }}</b> · {{ r.who }}{% if not r.for_me %} · for <b>{{ r.patient_name }}</b>{% endif %}
+{%- endmacro %}
+
+<div class="page-head">
+  <div>
+    <h1>{{ _("MediLocker") }}</h1>
+    <p class="muted">{{ _("Show your MediLocker number or card at a hospital. Staff can only open your record after you (or a guardian) approve, only the parts you approve, and only for a limited time. Every look is listed below.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('ml.locker_card') }}">{{ _("Print my card") }}</a>
+    <a class="btn ghost" href="{{ url_for('share.share') }}">{{ _("Share with a doctor or carer") }}</a>
+    <a class="btn ghost" href="{{ url_for('docs.documents') }}">{{ _("Documents") }}</a>
+  </div>
+</div>
+
+{% if not g.user.locker_enabled %}
+<p class="notice warning" role="status"><b>MediLocker is switched off.</b> Hospitals can't find your number.
+  <a href="{{ url_for('rights_page') }}#consent">Switch it on again</a>.</p>
+{% endif %}
+<section class="locker-id panel" id="ids">
+  <div class="locker-qr" aria-hidden="true">{{ qr|safe }}</div>
+  <div>
+    <span class="stat-label">{{ _("Your MediLocker number") }}</span>
+    <p class="locker-number" id="locker-number">{{ locker }}</p>
+    <p class="small muted">The last digit is a check digit, so a mistyped number is caught at the desk. The QR code opens the
+      hospital's lookup page with your number filled in; it does not open your record.</p>
+    <div class="row">
+      <button type="button" class="btn small ghost" data-copy="locker-number">{{ _("Copy") }}</button>
+      <a class="btn small ghost" href="{{ url_for('ml.locker_card', emergency=1) }}">{{ _("Card with blood group and allergies") }}</a>
+    </div>
+    <form method="post" class="row abha-form" novalidate>
+      {{ ui.csrf() }}<input type="hidden" name="action" value="abha">
+      <label for="abha">ABHA number <span class="optional">optional, for linking to ABDM later</span></label>
+      <input id="abha" type="text" name="abha" inputmode="numeric" maxlength="20" placeholder="91-1234-5678-9012"
+             value="{{ form.get('abha') if form.get('action') == 'abha' else abha }}">
+      <label for="abha_address">ABHA address <span class="optional">optional</span></label>
+      <input id="abha_address" type="text" name="abha_address" maxlength="40" placeholder="yourname@abdm" autocapitalize="none" spellcheck="false"
+             value="{{ form.get('abha_address') if form.get('action') == 'abha' else (g.user.abha_address or '') }}">
+      <button type="submit" class="btn small">{{ _("Save") }}</button>
+    </form>
+    {% if errors.abha %}<p class="form-error" role="alert">{{ errors.abha }}</p>{% endif %}
+  </div>
+</section>
+
+<section class="panel" id="requests">
+  <h2>{{ _("Waiting for your answer") }}</h2>
+  {% if pending %}
+    <ul class="ml-list">
+    {% for r in pending %}
+      <li class="ml-card ask">
+        <div>
+          <p>{{ req_line(r) }} asks to see: <b>{{ r.sections_text }}</b>, for <b>{{ r.duration_text }}</b>.</p>
+          <p class="small muted">Purpose: {{ r.purpose_text }}{% if r.purpose_note %} ({{ r.purpose_note }}){% endif %}
+            · asked {{ r.created_at|nice_datetime }} · expires in {{ r.minutes_left }} min if not answered</p>
+        </div>
+        <div class="row">
+          <form method="post" class="approve-form">{{ ui.csrf() }}<input type="hidden" name="action" value="approve"><input type="hidden" name="id" value="{{ r.request_id }}">
+            <button type="submit" class="btn primary">{{ _("Approve") }}</button>
+            <label class="check small"><input type="checkbox" name="private" value="1"> {{ _("also show records I marked private") }}</label></form>
+          <form method="post">{{ ui.csrf() }}<input type="hidden" name="action" value="deny"><input type="hidden" name="id" value="{{ r.request_id }}">
+            <button type="submit" class="btn danger-ghost">{{ _("Refuse") }}</button></form>
+        </div>
+      </li>
+    {% endfor %}
+    </ul>
+    <p class="small muted">If the email code was sent to you, you can also read it to the staff instead of pressing Approve.</p>
+  {% else %}
+    <p class="empty">No hospital is waiting for an answer. Requests expire after {{ pending_minutes }} minutes.</p>
+  {% endif %}
+</section>
+
+<section class="panel" id="active">
+  <h2>{{ _("Open access now") }}</h2>
+  {% if active %}
+    <ul class="ml-list">
+    {% for r in active %}
+      <li class="ml-card {{ 'emergency' if r.kind == 'EMERGENCY' else 'open' }}">
+        <div>
+          <p>{{ req_line(r) }} can see the <b>{{ r.sections_text }}</b> until <b>{{ r.expires_at|nice_datetime }}</b>.</p>
+          <p class="small muted">{% if r.kind == 'EMERGENCY' %}Emergency access without approval: "{{ r.reason }}", confirmed by {{ r.confirmer_name }}.
+            {% else %}Approved by {{ 'you' if r.decided_by_user_id == g.user.user_id else r.decided_by_name }}
+            {{ 'in the app' if r.decided_via == 'APP' else 'with the emailed code' }}.{% endif %}</p>
+        </div>
+        <form method="post" data-confirm="End this access now?">{{ ui.csrf() }}<input type="hidden" name="action" value="revoke">
+          <input type="hidden" name="id" value="{{ r.request_id }}"><button type="submit" class="btn danger-ghost">{{ _("End access now") }}</button></form>
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No hospital can see your record right now.</p>
+  {% endif %}
+</section>
+
+<section class="panel" id="records">
+  <h2>{{ _("Hospital records") }}</h2>
+  {% if visits %}
+    <ul class="ml-list">
+    {% for v in visits %}
+      <li class="ml-card record">
+        <div>
+          <p><b>{{ v.visit_date|nice_date }} · {{ v.hospital_name }}</b> · {{ v.by }}</p>
+          <p><b>{{ v.diagnosis }}</b>{% if v.icd10_code %} <span class="code-tag" title="ICD-10 code">{{ v.icd10_code }}</span>{% endif %}</p>
+          {% if v.treatment %}<p class="small"><b>Treatment:</b> {{ v.treatment }}</p>{% endif %}
+          {% if v.notes %}<p class="small"><b>Notes:</b> {{ v.notes }}</p>{% endif %}
+          {% if v.follow_up %}<p class="small"><b>Follow-up:</b> {{ v.follow_up|nice_date }}</p>{% endif %}
+        </div>
+        <span class="seal {{ 'ok' if v.sealed else 'bad' }}">{{ 'Signed by the hospital' if v.sealed else 'Changed after signing!' }}</span>
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No hospital has added a visit record yet.</p>
+  {% endif %}
+  {% if reported %}
+    <h3>{{ _("History you or a guardian told a hospital") }}</h3>
+    <ul class="ml-list">
+    {% for e in reported %}
+      <li class="ml-card">
+        <div>
+          <p class="small muted">{{ e.created_at|nice_datetime }} · {{ e.hospital_name }} · told by {{ e.reporter_name }}{% if e.relationship %} ({{ e.relationship|lower }}){% endif %} · written down by {{ e.staff_name }}</p>
+          <p><b>{{ categories[e.category] }}:</b> {{ e.text }}</p>
+        </div>
+        <span class="seal {{ 'ok' if e.verified_at else 'pending' }}">{{ 'Verified by ' ~ e.verifier_name if e.verified_at else 'Not verified yet' }}</span>
+      </li>
+    {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section class="panel" id="guardians">
+  <h2>{{ _("Guardians") }}</h2>
+  <p class="small muted">A guardian is someone you trust (for example a son, daughter or spouse) who has their own account. They can answer
+    hospital requests for you when you cannot, are shown as your emergency contacts, and see who opened your record. They do not see your results.</p>
+  {% if guardians %}
+    <ul class="ml-list">
+    {% for l in guardians %}
+      <li class="ml-card">
+        <div><b>{{ l.name }}</b> · {{ l.relationship }} · {{ 'Active' if l.status == 'ACTIVE' else 'Invited, not accepted yet' }}</div>
+        <form method="post" data-confirm="End this guardian link?">{{ ui.csrf() }}<input type="hidden" name="action" value="end_link">
+          <input type="hidden" name="id" value="{{ l.link_id }}"><button type="submit" class="btn small danger-ghost">Remove</button></form>
+      </li>
+    {% endfor %}
+    </ul>
+  {% endif %}
+  {% if errors.invite %}<p class="form-error" role="alert">{{ errors.invite }}</p>{% endif %}
+  <form method="post" action="{{ url_for('ml.locker') }}#guardians" class="form-grid four" novalidate>
+    {{ ui.csrf() }}<input type="hidden" name="action" value="invite">
+    <div class="field span2"><label for="g-locker">Their MediLocker number</label>
+      <input id="g-locker" type="text" name="locker" inputmode="numeric" maxlength="20" placeholder="1234 5678 9012"
+             value="{{ form.get('locker', '') if form.get('action') == 'invite' else '' }}"></div>
+    <div class="field"><label for="g-rel">They are your</label>
+      <select id="g-rel" name="relationship">
+        {% for rel in relationships %}<option {% if form.get('relationship') == rel %}selected{% endif %}>{{ rel }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><span class="label">&nbsp;</span><button type="submit" class="btn">Invite</button></div>
+  </form>
+
+  {% if caring %}
+    <h3>{{ _("People you look after") }}</h3>
+    <ul class="ml-list">
+    {% for l in caring %}
+      <li class="ml-card">
+        <div><b>{{ l.name }}</b> · you are their {{ l.relationship|lower }} · {{ 'Active' if l.status == 'ACTIVE' else 'They invited you' }}</div>
+        <div class="row">
+          {% if l.status == 'PENDING' %}
+          <form method="post">{{ ui.csrf() }}<input type="hidden" name="action" value="accept_link"><input type="hidden" name="id" value="{{ l.link_id }}">
+            <button type="submit" class="btn small primary">Accept</button></form>
+          {% endif %}
+          <form method="post" data-confirm="Stop being a guardian for {{ l.name }}?">{{ ui.csrf() }}<input type="hidden" name="action" value="end_link">
+            <input type="hidden" name="id" value="{{ l.link_id }}"><button type="submit" class="btn small danger-ghost">{{ 'Decline' if l.status == 'PENDING' else 'Stop' }}</button></form>
+        </div>
+      </li>
+    {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section class="panel" id="history">
+  <h2>{{ _("Who opened your record") }}</h2>
+  {% if history %}
+    <ul class="ml-list">
+    {% for r in history %}
+      <li class="ml-card {{ 'emergency' if r.kind == 'EMERGENCY' else '' }}">
+        <div>
+          <p>{{ req_line(r) }} · {{ r.created_at|nice_datetime }} ·
+            <span class="state {{ r.state }}">{{ {'active': 'Open now', 'expired': 'Ended', 'denied': 'Refused', 'revoked': 'Ended early', 'blocked': 'Blocked (wrong code)'}.get(r.state, r.state) }}</span></p>
+          <p class="small muted">{% if r.kind == 'EMERGENCY' %}Emergency access without approval. Reason: "{{ r.reason }}". Confirmed by {{ r.confirmer_name }}.
+            {% else %}Asked for: {{ r.sections_text }} · {{ r.purpose_text }}{% endif %}
+            · <a href="{{ url_for('ml.locker_consent', request_id=r.request_id) }}">consent record (ABDM format)</a></p>
+          {% if r.views %}
+            <ul class="ml-views small">
+              {% for v in r.views %}<li>{{ v.at|nice_datetime }}: {{ v.who }} {{ v.what }}</li>{% endfor %}
+            </ul>
+          {% elif r.state in ('expired', 'revoked') and r.decided_at %}<p class="small muted">Nothing was opened.</p>{% endif %}
+        </div>
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No hospital has asked for your record yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Offline · MediLocker</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+{# The service worker keeps a copy of this page, so it must never contain anyone's name or data. #}
+<body class="auth">
+  <main id="main" class="container">
+    <section class="auth-card">
+      <img class="auth-icon" src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="48" height="48">
+      <h1>You are offline</h1>
+      <p>MediLocker needs a connection to show your results. For your privacy, no health data is kept on this device.</p>
+      <p><a class="btn primary block" href="/dashboard">Try again</a></p>
+    </section>
+  </main>
+</body>
+</html>

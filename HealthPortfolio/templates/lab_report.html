@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Lab report{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('health_data') }}">Results</a> / Lab report</p>
+    <h1>{{ ('Edit the report from ' ~ (loaded|nice_date)) if loaded else 'Add a full lab report' }}</h1>
+    <p class="muted">Type every value from one report in one go. Leave a box empty when that test is not on your report.
+      Have the report as a PDF? <a href="{{ url_for('import_report') }}">Read it automatically</a>.</p>
+  </div>
+  {% if report_dates %}
+  <form method="get" class="filters" action="{{ url_for('lab_report') }}">
+    <label for="open-date" class="small muted">Edit a saved report</label>
+    <select id="open-date" name="date" data-autosubmit>
+      <option value="">Choose a date…</option>
+      {% for d in report_dates %}
+        <option value="{{ d.test_date }}" {% if loaded == d.test_date %}selected{% endif %}>{{ d.test_date|nice_date }} · {{ d.n }} result{{ 's' if d.n != 1 }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button class="btn small" type="submit">Open</button></noscript>
+    {% if loaded %}<a class="btn small ghost" href="{{ url_for('lab_report') }}">New report</a>{% endif %}
+  </form>
+  {% endif %}
+</div>
+
+<form method="post" action="{{ url_for('lab_report') }}" novalidate data-lab-form data-unsaved>
+  {{ ui.csrf() }}
+  {% if loaded %}<input type="hidden" name="loaded" value="{{ loaded }}">{% endif %}
+
+  {% if imported %}
+  <div class="notice info import-summary">
+    <p><b>{{ imported.found|length }} value{{ 's were' if imported.found|length != 1 else ' was' }} read from {{ imported.source }}. Nothing is saved yet.</b>
+      Check every value against your report, correct anything that is wrong, then press <b>Save report</b>.
+      Values converted to the app's units say so in their note.</p>
+    <p>{% if imported.date %}The report date, {{ imported.date|nice_date }}, was taken from the report: check it too.
+       {% else %}<b>No sample date was found in the report: set the report date below.</b>{% endif %}
+       Tests the app does not know are left out; type any that are missing.</p>
+    {% if imported.skipped %}<details class="help"><summary>{{ imported.skipped|length }} item{{ 's' if imported.skipped|length != 1 }} not used</summary>
+      <ul class="small">{% for s in imported.skipped %}<li>{{ s }}</li>{% endfor %}</ul></details>{% endif %}
+    <details class="help">
+      <summary>What was read, line by line</summary>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Test</th><th class="num">Value</th><th>Note</th><th>Line in the report</th></tr></thead>
+          <tbody>
+          {% for it in imported.found %}
+            <tr><td>{{ it.test.test_name }}</td><td class="num">{{ it.value|num }} <small class="muted">{{ it.test.unit }}</small></td>
+              <td>{{ it.note or '' }}</td><td class="remarks mono">{{ it.line }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+  {% endif %}
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  {% if confirm %}
+  <div class="notice warning" role="alert">
+    <b>Please check the {{ 'value' if row_warnings|length == 1 else row_warnings|length ~ ' values' }} marked in yellow.</b>
+    If {{ 'it is' if row_warnings|length == 1 else 'they are' }} right, press <b>Save anyway</b>.
+    If not, correct {{ 'it' if row_warnings|length == 1 else 'them' }} and press Save again.
+    <input type="hidden" name="confirmed" value="{{ confirm }}">
+  </div>
+  {% endif %}
+  {% if loaded %}
+  <div class="notice info">
+    The values already saved for {{ loaded|nice_date }} are filled in. Change any of them or add the missing ones.
+    Emptying a box does <b>not</b> delete a saved result: use <a href="{{ url_for('health_data', date=loaded.isoformat()) }}">Delete on the Results page</a> for that.
+  </div>
+  {% endif %}
+
+  <section class="panel lab-head">
+    <div class="form-grid three">
+      <div class="field"><label for="test_date">Report date</label>
+        <input id="test_date" type="date" name="test_date" value="{{ form_date }}" max="{{ today }}"
+               min="{{ g.user.date_of_birth }}" required>
+        <small class="hint">The date the samples were taken, as printed on the report.</small></div>
+      <div class="field"><label for="lab">Lab or report name <span class="optional">optional</span></label>
+        <input id="lab" type="text" name="lab" maxlength="120" value="{{ lab }}" placeholder="e.g. City Lab, yearly check-up">
+        <small class="hint">Added to the remarks of every value you type.</small></div>
+      <div class="field"><label for="lab-search">Find a test</label>
+        <input id="lab-search" type="search" placeholder="e.g. chol, vitamin, TSH" autocomplete="off" data-lab-search>
+        {% if last %}
+        <label class="check"><input type="checkbox" data-lab-mine> Only tests I have had before</label>
+        {% endif %}</div>
+    </div>
+  </section>
+
+  <p class="empty" hidden data-lab-none>No test matches your search.</p>
+
+  {% for category, tests in grouped.items() %}
+  <section class="panel lab-cat" data-lab-cat>
+    <div class="panel-head">
+      <h2>{{ category }}</h2>
+      <span class="small muted" data-cat-count></span>
+    </div>
+    <div class="lab-rows" role="group" aria-label="{{ category }}">
+      <div class="lab-row lab-row-head" aria-hidden="true">
+        <span>Test</span><span>Value</span><span>Your range</span><span>Last result</span><span>Note</span>
+      </div>
+      {% for t in tests %}
+      {% set tid = t.test_id %}
+      {% set prev = last.get(tid) %}
+      {% set info = test_info[tid] %}
+      <div class="lab-row{{ ' has-error' if tid in row_errors }}{{ ' has-warning' if tid in row_warnings }}"
+           data-lab-row data-test="{{ tid }}" data-name="{{ (t.test_name ~ ' ' ~ t.unit ~ ' ' ~ category)|lower }}"{% if prev %} data-mine{% endif %}>
+        <label class="lab-name" for="v-{{ tid }}">{{ t.test_name }}</label>
+        <div class="lab-value">
+          <div class="input-unit">
+            <input id="v-{{ tid }}" name="v-{{ tid }}" type="text" inputmode="decimal" maxlength="20" autocomplete="off"
+                   value="{{ values.get(tid, '') }}" aria-describedby="s-{{ tid }}" data-lab-value>
+            <span class="unit">{{ t.unit }}</span>
+          </div>
+          {% if info.alt %}<label class="sr-only" for="u-{{ tid }}">Unit for {{ t.test_name }}</label>
+          <select id="u-{{ tid }}" name="u-{{ tid }}" class="unit-alt small">
+            <option value="">{{ t.unit }}</option>{% for u in info.alt %}<option value="{{ u }}">{{ u }}</option>{% endfor %}
+          </select>{% endif %}
+          <span class="lab-status" id="s-{{ tid }}" aria-live="polite" data-lab-status></span>
+        </div>
+        <span class="lab-range"><span class="lab-label">Range </span>{% if info.range %}{{ info.range }}{% if info.combined %}*{% endif %}{% else %}<span class="muted">no range</span>{% endif %}</span>
+        <span class="lab-last"><span class="lab-label">Last </span>{% if prev %}<b>{{ prev.val|num }}</b> {{ ui.status_badge(prev) }} <small class="muted">{{ prev.test_date|nice_date }}</small>{% else %}<span class="muted">—</span>{% endif %}</span>
+        <input class="lab-note" type="text" name="n-{{ tid }}" maxlength="255" value="{{ notes.get(tid, '') }}"
+               placeholder="Note" aria-label="Note for {{ t.test_name }}">
+        {% if tid in row_errors %}<p class="lab-msg bad" role="alert">{{ row_errors[tid] }}</p>{% endif %}
+        {% for w in row_warnings.get(tid, []) %}<p class="lab-msg warn">{{ w }}</p>{% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  <p class="small muted">* uses the combined male and female range. Ranges shown are for your age today; each value is checked against the range for your age on the report date.
+     Tip: press <kbd>Enter</kbd> to jump to the next box.</p>
+
+  <div class="savebar">
+    <span class="savebar-count" data-lab-count aria-live="polite">{{ filled_count }} value{{ 's' if filled_count != 1 }} entered</span>
+    <a class="btn ghost" href="{{ url_for('health_data') }}">Cancel</a>
+    <button type="submit" class="btn primary">{{ 'Save anyway' if confirm else 'Save report' }}</button>
+  </div>
+  <script type="application/json" id="test-info">{{ test_info|tojson }}</script>
+</form>
+{% endblock %}

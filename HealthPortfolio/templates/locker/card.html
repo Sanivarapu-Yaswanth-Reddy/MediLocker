@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}MediLocker card{% endblock %}
+{% block body_class %}report-page{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('ml.locker') }}">MediLocker</a> / Card</p>
+    <h1>Your MediLocker card</h1>
+    <p class="muted">Print it, cut it out and keep it in your wallet. Anyone can read a card, so it shows only what you choose.</p>
+  </div>
+  <div class="actions">
+    {% if emergency %}<a class="btn ghost" href="{{ url_for('ml.locker_card') }}">Without emergency info</a>
+    {% else %}<a class="btn ghost" href="{{ url_for('ml.locker_card', emergency=1) }}">Add blood group and allergies</a>{% endif %}
+    <button type="button" class="btn primary" data-print>Print</button>
+  </div>
+</div>
+
+<article class="ml-cardprint">
+  <div class="ml-cardprint-head">
+    <img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="28" height="28">
+    <span>MediLocker</span>
+  </div>
+  <div class="ml-cardprint-body">
+    <div>
+      <p class="ml-cardprint-name">{{ user.name }}</p>
+      <p class="ml-cardprint-number">{{ locker }}</p>
+      {% if emergency %}
+        <p><b>Blood group:</b> {{ user.blood_group or 'not recorded' }}</p>
+        <p><b>Allergies:</b> {% if allergies %}{% for a in allergies %}{{ a.substance }}{% if a.severity == 'SEVERE' %} (severe){% endif %}{{ ', ' if not loop.last }}{% endfor %}{% else %}none recorded{% endif %}</p>
+      {% endif %}
+      <p class="small">Hospitals: ask the patient (or their guardian) to approve access in their MediLocker app or with the code they receive.</p>
+    </div>
+    <div class="ml-cardprint-qr" aria-hidden="true">{{ qr|safe }}</div>
+  </div>
+</article>
+{% endblock %}

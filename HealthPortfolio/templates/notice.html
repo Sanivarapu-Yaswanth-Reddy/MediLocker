@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block content %}
+<section class="auth-card">
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+  {% if confirm_label %}
+    <form method="post" class="stack">
+      {{ ui.csrf() }}
+      <button type="submit" class="btn primary block">{{ confirm_label }}</button>
+    </form>
+  {% endif %}
+  <p class="auth-links">
+    {% if session.get('user_id') %}<a href="{{ url_for('profile') }}#email">Open your profile</a>
+    {% else %}<a href="{{ url_for('login') }}">Log in</a>{% endif %}
+  </p>
+</section>
+{% endblock %}

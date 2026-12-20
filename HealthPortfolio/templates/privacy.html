@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Privacy notice{% endblock %}
+{% block content %}
+<article class="panel prose privacy">
+  <p class="crumbs">Version {{ P.NOTICE_VERSION }} · {{ P.NOTICE_DATE }}</p>
+  <h1>Privacy notice</h1>
+  <p>MediLocker keeps your personal health record and lets hospitals you approve open it. This notice explains,
+    in plain words, what we keep, why, who can see it, and what you can do about it, as India's Digital Personal Data
+    Protection Act 2023 asks. "We" means whoever runs this MediLocker server.</p>
+
+  <h2>What we keep</h2>
+  <ul>
+    <li><b>Your account:</b> username, name, date of birth, sex, height and weight, and a scrambled (hashed) password. Optionally your
+      email address, smoking status, blood group and ABHA number.</li>
+    <li><b>Your health record:</b> lab results, lifestyle entries, conditions, allergies, medicines, doses you tick and check-ups that you
+      type in, read from a lab report PDF or a FHIR file, or import from a phone health app, and documents you upload.</li>
+    <li><b>MediLocker:</b> your MediLocker number, hospital requests and your answers, the list of every time hospital staff looked at
+      your record, the history you or a guardian told a hospital, signed visit records, and your guardians.</li>
+    <li><b>Security records:</b> sign-in attempts, a hashed marker for each browser you signed in from, and consent records.</li>
+  </ul>
+
+  <h2>Why we keep it (and nothing else)</h2>
+  <ul>
+    {% for key, text in P.PURPOSES.items() %}<li><b>{{ text }}.</b>
+      {% if key == 'ACCOUNT' %}Needed for the app to work at all.{% elif key == 'MEDILOCKER' %}You can switch MediLocker off at any time.
+      {% else %}Only if you switch reminders on.{% endif %}</li>{% endfor %}
+  </ul>
+  <p>We do not sell your data, show advertising, or share it with insurers or employers. We do not use it to train software.</p>
+
+  <h2>Who can see it</h2>
+  <ul>
+    <li><b>You</b>, and nobody else by default.</li>
+    <li><b>Hospital staff</b>, only after you or one of your guardians approves their request, only the parts you approve, and only
+      for the time you approve. Desk staff can ask but never see. Every look is written down and shown to you.</li>
+    <li><b>In an emergency</b>, when you can't answer, a doctor and a second staff member can open only your emergency summary
+      (blood group, allergies, conditions, medicines, guardians) for {{ emergency_hours }} hours. You and your guardians are told at once, and the
+      hospital's admin reviews it. This is not possible while your MediLocker is switched off.</li>
+    <li><b>Your guardians</b> can answer hospital requests for you and see who looked at your record.</li>
+    <li><b>Records you mark private</b> (for example mental health, HIV or reproductive health) are shown to a hospital only when you allow
+      it for that visit, never in emergency access and never through a share link.</li>
+    <li><b>People you share a link with</b> see the parts you chose, read-only, until the link expires or you end it; every opening is shown to you.</li>
+    <li><b>Children's records</b> are kept with the consent of a parent or legal guardian, and handed over to the child at 18.</li>
+    <li><b>The people running the server</b> can reach the database, but health text and documents in it are encrypted.</li>
+  </ul>
+
+  <h2>How we protect it</h2>
+  <p>Encrypted connections (https), encrypted health text in the database and in backups, scrambled passwords, two-step sign-in
+    (required for hospital staff), automatic log-out, limits on repeated attempts, and a record of every hospital access.</p>
+
+  <h2>How long we keep it</h2>
+  <p>Until you delete your account. When you do, everything is deleted at once, except the list of hospital accesses to your record,
+    which the law asks us to keep for {{ P.LOG_RETENTION_DAYS }} days: it is kept without your name or account, then deleted.</p>
+
+  <h2>Your rights</h2>
+  <ul>
+    <li><b>Get a copy</b> of everything we hold about you (a download).</li>
+    <li><b>Correct</b> anything that is wrong, or <b>delete</b> your account and data.</li>
+    <li><b>Withdraw consent</b>: switch MediLocker or reminders off, as easily as you switched them on.</li>
+    <li><b>Name a nominee</b> to use these rights for you if you die or can't act yourself.</li>
+    <li><b>Complain</b> to our grievance officer; we answer within {{ P.GRIEVANCE_REPLY_DAYS }} days. If you are not satisfied, you can
+      complain to the Data Protection Board of India.</li>
+  </ul>
+  {% if g.get('user') %}<p><a class="btn primary" href="{{ url_for('rights_page') }}">Go to Your data rights</a></p>{% endif %}
+
+  <h2>If something goes wrong</h2>
+  <p>If your data is ever exposed, we tell you without delay and report it to the Data Protection Board within
+    {{ P.BREACH_BOARD_HOURS }} hours.</p>
+
+  <h2>Contact</h2>
+  <p>{{ contact_name }}{% if contact_email %}: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}.
+    Signed-in users can also file a grievance on the Your data rights page and get a reference number.</p>
+  <p class="small muted">Children: accounts are for adults (18+) for now.</p>
+</article>
+{% endblock %}

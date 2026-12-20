@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Lifestyle{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Lifestyle</h1>
+    <p class="muted">Sleep, exercise, water and steps, plus weight, waist, cigarettes and alcohol if you track them. One entry per day.
+      Targets are general adult guidelines, not personal advice.</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('phone.phone_import') }}">Import from a phone app</a></div>
+</div>
+
+{% macro summary_cards(s, title) %}
+  <section class="panel">
+    <div class="panel-head"><h2>{{ title }}</h2>
+      {% if s %}<span class="muted small">{{ s.days }} day{{ 's' if s.days != 1 }} logged of {{ s.period }}</span>{% endif %}</div>
+    {% if s %}
+      <ul class="targets">
+        {% for it in s['items'] %}{{ ui.target_row(it) }}{% endfor %}
+      </ul>
+    {% else %}
+      <p class="empty">No entries in this period.</p>
+    {% endif %}
+  </section>
+{% endmacro %}
+
+<div class="two-col">
+  {{ summary_cards(week, 'Last 7 days') }}
+  {{ summary_cards(month, 'Last 30 days') }}
+</div>
+
+<section class="panel" id="add">
+  {% if editing %}
+    <h2>Edit {{ editing.record_date|nice_date }}</h2>
+    <p class="small muted">The values below replace this day's entry. Empty a box to remove that value.</p>
+  {% else %}
+    <h2>Log a day</h2>
+    <p class="small muted">Fill in only what you know. If the day already has an entry, empty boxes keep what was saved before,
+      so you can log sleep in the morning and steps at night.{% if not logged_today %} <b>You have not logged today yet.</b>{% endif %}</p>
+  {% endif %}
+
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+  <form method="post" action="{{ url_for('lifestyle_page') }}#add" class="form-grid four" novalidate data-validate>
+    {{ ui.csrf() }}
+    <input type="hidden" name="mode" value="{{ 'edit' if editing else 'add' }}">
+    <div class="field"><label for="record_date">Date</label>
+      {% if editing %}
+        <input id="record_date" type="date" value="{{ editing.record_date }}" disabled>
+        <input type="hidden" name="record_date" value="{{ editing.record_date }}">
+      {% else %}
+        <input id="record_date" type="date" name="record_date" max="{{ today }}" min="{{ g.user.date_of_birth }}"
+               value="{{ form.get('record_date') or today }}" required>
+      {% endif %}</div>
+    <div class="field"><label for="sleep_hours">Sleep <span class="optional">hours</span></label>
+      <input id="sleep_hours" type="number" step="0.25" min="0" max="24" inputmode="decimal" name="sleep_hours" value="{{ form.get('sleep_hours', '') }}" placeholder="e.g. 7.5"></div>
+    <div class="field"><label for="exercise_minutes">Exercise <span class="optional">minutes</span></label>
+      <input id="exercise_minutes" type="number" step="1" min="0" max="1440" inputmode="numeric" name="exercise_minutes" value="{{ form.get('exercise_minutes', '') }}" placeholder="e.g. 30"></div>
+    <div class="field"><label for="water_liters">Water <span class="optional">litres</span></label>
+      <input id="water_liters" type="number" step="0.1" min="0" max="15" inputmode="decimal" name="water_liters" value="{{ form.get('water_liters', '') }}" placeholder="e.g. 2.5"></div>
+    <div class="field"><label for="steps">Steps</label>
+      <input id="steps" type="number" step="1" min="0" max="150000" inputmode="numeric" name="steps" value="{{ form.get('steps', '') }}" placeholder="e.g. 8000"></div>
+    <div class="field"><label for="weight_kg">Weight <span class="optional">kg</span></label>
+      <input id="weight_kg" type="number" step="0.1" min="25" max="350" inputmode="decimal" name="weight_kg" value="{{ form.get('weight_kg', '') }}" placeholder="e.g. 68.5"></div>
+    <div class="field"><label for="waist_cm">Waist <span class="optional">cm, at the navel</span></label>
+      <input id="waist_cm" type="number" step="0.1" min="40" max="250" inputmode="decimal" name="waist_cm" value="{{ form.get('waist_cm', '') }}" placeholder="e.g. 84"></div>
+    <div class="field"><label for="cigarettes">Cigarettes <span class="optional">or bidis</span></label>
+      <input id="cigarettes" type="number" step="1" min="0" max="200" inputmode="numeric" name="cigarettes" value="{{ form.get('cigarettes', '') }}" placeholder="0"></div>
+    <div class="field"><label for="alcohol_drinks">Alcohol <span class="optional">standard drinks</span></label>
+      <input id="alcohol_drinks" type="number" step="0.5" min="0" max="50" inputmode="decimal" name="alcohol_drinks" value="{{ form.get('alcohol_drinks', '') }}" placeholder="0">
+      <small class="hint">1 drink = a small beer (330 ml), a glass of wine (100 ml) or a 30 ml peg of spirits.</small></div>
+    <div class="field span3"><label for="notes">Notes <span class="optional">optional</span></label>
+      <input id="notes" type="text" name="notes" maxlength="255" value="{{ form.get('notes', '') }}" placeholder="e.g. rest day, travelling"></div>
+    <div class="field full row">
+      <button type="submit" class="btn primary">{{ 'Save changes' if editing else 'Save' }}</button>
+      {% if editing %}<a class="btn ghost" href="{{ url_for('lifestyle_page') }}">Cancel</a>{% endif %}
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Your entries</h2>
+  {% if records %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Date</th><th class="num">Sleep (h)</th><th class="num">Exercise (min)</th><th class="num">Water (L)</th><th class="num">Steps</th>
+        {% for k in extra %}<th class="num">{{ metrics[k].label }}{% if metrics[k].short %} ({{ metrics[k].short }}){% endif %}</th>{% endfor %}<th>Notes</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {% for r in records %}
+      <tr>
+        <td class="nowrap">{{ r.record_date|nice_date }}</td>
+        <td class="num">{{ r.sleep_hours|num }}</td>
+        <td class="num">{{ r.exercise_minutes|num }}</td>
+        <td class="num">{{ r.water_liters|num }}</td>
+        <td class="num">{{ r.steps|num }}</td>
+        {% for k in extra %}<td class="num">{{ r[k]|num }}</td>{% endfor %}
+        <td class="remarks">{{ r.notes or '' }}</td>
+        <td class="actions-cell">
+          <a class="btn small ghost" href="{{ url_for('lifestyle_page', edit=r.record_date.isoformat()) }}#add">Edit</a>
+          {{ ui.delete_form(url_for('delete_lifestyle', lifestyle_id=r.lifestyle_id), 'the entry for ' ~ (r.record_date|nice_date)) }}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ ui.pager(pager) }}
+  {% else %}
+    <p class="empty">No entries yet. Log your first day above.</p>
+  {% endif %}
+</section>
+{% endblock %}

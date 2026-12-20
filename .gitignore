@@ -1,0 +1,26 @@
+# ---- never upload: the real database password, secret key and encryption keys
+config.py
+HealthPortfolio/config.py
+dev/backups/
+
+# ---- generated or local files
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.db
+HealthPortfolio/outbox/
+.claude/
+~$*
+
+# ---- private working notes, not part of the public project
+Health_Portfolio_App.zip
+PROGRESS_LOG.md
+PLAN_v5.md
+Health_Portfolio_Project.md
+Health_Portfolio_Project_v1_original.md
+Healthcare_Needs_Tally.html
+MediLocker_Review.html
+REPORT_FORMAT_GUIDE.md
+*.docx

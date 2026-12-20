@@ -1,0 +1,82 @@
+# DigitalOcean App Platform spec for MediLocker (step by step: section 4.7 of the guide).
+#
+# Before using it, change YOUR-GITHUB-NAME below (three places) to your GitHub user name.
+# Secrets are NOT in this file: after the app is created, set SECRET_KEY, DATA_KEYS (version 4.1:
+# "k1:" followed by the key from your config.py) and GRIEVANCE_EMAIL (and the SMTP_ values, when you
+# have a mail provider) in the app's Settings -> App-Level Environment Variables, ticking "Encrypt".
+#
+# Cost (Dec 2026 prices): web service $5/month + managed MySQL from $15/month; the daily job
+# is billed only for the seconds it runs.
+name: health-portfolio
+region: blr                      # Bangalore: the data stays in India
+
+envs:                            # shared by the web service and the reminder job
+  - key: FLASK_DEBUG
+    value: "0"
+  - key: SECURE_COOKIES
+    value: "1"
+  - key: BEHIND_PROXY
+    value: "1"
+  - key: APP_URL
+    value: ${APP_URL}            # filled in by App Platform with the app's https address
+  - key: TZ
+    value: Asia/Kolkata          # "today" in the app and the reminder job is Indian time
+  - key: DB_HOST
+    value: ${db.HOSTNAME}        # these five come from the database below
+  - key: DB_PORT
+    value: ${db.PORT}
+  - key: DB_USER
+    value: ${db.USERNAME}
+  - key: DB_PASSWORD
+    value: ${db.PASSWORD}
+    type: SECRET
+  - key: DB_NAME
+    value: ${db.DATABASE}
+
+services:
+  - name: web
+    environment_slug: python
+    github:
+      repo: YOUR-GITHUB-NAME/health-portfolio
+      branch: main
+      deploy_on_push: true
+    run_command: waitress-serve --listen=0.0.0.0:$PORT wsgi:app
+    http_port: 8080
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    instance_count: 1
+    health_check:
+      http_path: /healthz
+
+jobs:
+  - name: reminders
+    kind: SCHEDULED
+    schedule:
+      cron: "0 9 * * *"          # every day at 09:00
+      time_zone: Asia/Kolkata
+    environment_slug: python
+    github:
+      repo: YOUR-GITHUB-NAME/health-portfolio
+      branch: main
+      deploy_on_push: true
+    run_command: python send_reminders.py
+    instance_size_slug: apps-s-1vcpu-0.5gb
+  - name: purge-old-logs           # version 4.1: deletes records past their keeping period (DPDP Rules)
+    kind: SCHEDULED
+    schedule:
+      cron: "30 3 * * *"         # every day at 03:30
+      time_zone: Asia/Kolkata
+    environment_slug: python
+    github:
+      repo: YOUR-GITHUB-NAME/health-portfolio
+      branch: main
+      deploy_on_push: true
+    run_command: python purge_old_logs.py
+    instance_size_slug: apps-s-1vcpu-0.5gb
+
+databases:
+  - name: db
+    engine: MYSQL
+    production: true
+    cluster_name: health-portfolio-db   # the managed MySQL cluster you create first (Bangalore, MySQL 8)
+    db_name: healthcare
+    db_user: healthapp

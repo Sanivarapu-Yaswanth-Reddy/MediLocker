@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Your recovery code{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block content %}
+<section class="auth-card">
+  <div class="auth-icon" aria-hidden="true">🔑</div>
+  <h1>Save your recovery code</h1>
+  <p>If you forget your password, this code lets you set a new one from the
+     <b>Forgot password?</b> link on the log-in page. There is no email reset, so keep it safe.</p>
+
+  {% if username %}<p class="small muted center">Username: <b class="mono">{{ username }}</b></p>{% endif %}
+  <div class="recovery-code" id="recovery-code">{{ code }}</div>
+  <div class="row center">
+    <button type="button" class="btn" data-copy="recovery-code">Copy</button>
+    <button type="button" class="btn" data-download="recovery-code"
+            data-filename="health-portfolio-recovery-code.txt"
+            data-text="MediLocker recovery code&#10;Username: {{ username or '' }}&#10;Code: {{ code }}&#10;Made: {{ today }}&#10;&#10;Use it on the 'Forgot password?' page. Each code works once.">Download .txt</button>
+    <button type="button" class="btn ghost" data-print>Print</button>
+  </div>
+
+  <ul class="checklist">
+    <li>Write it down or keep it in a password manager.</li>
+    <li>This page shows it <b>only once</b>. Refreshing will not bring it back.</li>
+    <li>Each code works once. After a reset you get a new one.</li>
+    <li>Lost it? Make a new code any time on your Profile page (your old one stops working).</li>
+  </ul>
+
+  <label class="check gate"><input type="checkbox" data-gate="continue-btn"> I have saved this code somewhere safe</label>
+  <a id="continue-btn" class="btn primary block" href="{{ url_for('profile') if session.get('user_id') else url_for('login') }}">
+    {{ 'Back to profile' if session.get('user_id') else 'Continue to log in' }}</a>
+</section>
+{% endblock %}

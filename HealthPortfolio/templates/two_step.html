@@ -1,0 +1,87 @@
+{% extends base %}
+{% block title %}Two-step sign-in{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    {% if not staff %}<p class="crumbs"><a href="{{ url_for('profile') }}">Profile</a> / Two-step sign-in</p>{% endif %}
+    <h1>Two-step sign-in</h1>
+    <p class="muted">After your password, you also type a 6-digit code from an authenticator app on your phone. Someone who learns
+      your password still can't get in. Any free authenticator app works: Google Authenticator, Microsoft Authenticator, Aegis or FreeOTP.
+      {% if staff %}It is required for every hospital account.{% endif %}</p>
+  </div>
+</div>
+
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+{% if codes %}
+<section class="panel notice warning" id="backup-codes">
+  <h2>{{ message }}</h2>
+  <p>Each backup code works <b>once</b>, instead of the app code, if you lose your phone. Print them or write them down and keep
+    them somewhere safe. They are not shown again.</p>
+  <ol class="backup-codes mono" id="codes-list">
+    {% for c in codes %}<li>{{ c }}</li>{% endfor %}
+  </ol>
+  <p><button type="button" class="btn small ghost" data-copy="codes-list">Copy</button>
+     <button type="button" class="btn small ghost" data-print>Print</button>
+     <a class="btn small primary" href="{{ action }}">I have saved them</a></p>
+</section>
+{% elif on %}
+<section class="panel">
+  <h2><span class="state ok">On</span> Two-step sign-in is on</h2>
+  <p>You have <b>{{ left }}</b> unused backup code{{ '' if left == 1 else 's' }}.{% if left < 3 %} Make new ones soon.{% endif %}</p>
+  <form method="post" action="{{ action }}" class="row" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="new_codes">
+    <label class="sr-only" for="nc-code">Code from the app</label>
+    <input id="nc-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" placeholder="Code from the app">
+    <button type="submit" class="btn">Make new backup codes</button>
+  </form>
+</section>
+{% if can_turn_off %}
+<section class="panel danger-zone">
+  <h2>Turn it off</h2>
+  <p>Only do this if you are moving to a new phone (turn it off, then on again with the new phone).</p>
+  <form method="post" action="{{ action }}" class="row" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="off">
+    <label class="sr-only" for="off-pw">Password</label>
+    <input id="off-pw" type="password" name="current_password" placeholder="Your password" autocomplete="current-password" maxlength="128">
+    <label class="sr-only" for="off-code">Code</label>
+    <input id="off-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" placeholder="Code from the app">
+    <button type="submit" class="btn danger">Turn off</button>
+  </form>
+</section>
+{% endif %}
+{% elif pending %}
+<section class="panel">
+  <h2>1. Scan this with your authenticator app</h2>
+  <div class="two-step-setup">
+    <div class="locker-qr" aria-hidden="true">{{ qr|safe }}</div>
+    <div>
+      <p>In the app, tap <b>+</b> (add account) and scan the code. Can't scan? Choose "enter a setup key" and type:</p>
+      <p class="mono setup-key" id="setup-key">{{ secret }}</p>
+      <p><button type="button" class="btn small ghost" data-copy="setup-key">Copy key</button></p>
+      <p class="small muted">Keep this key private: anyone with it can make your codes.</p>
+    </div>
+  </div>
+  <h2>2. Type the code the app shows</h2>
+  <form method="post" action="{{ action }}" class="row" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="confirm">
+    <label class="sr-only" for="confirm-code">6-digit code</label>
+    <input id="confirm-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6-digit code" autofocus>
+    <button type="submit" class="btn primary">Turn on</button>
+  </form>
+  <form method="post" action="{{ action }}" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="cancel">
+    <button type="submit" class="btn small ghost">Cancel</button>
+  </form>
+</section>
+{% else %}
+<section class="panel">
+  <h2><span class="state">Off</span> Two-step sign-in is off</h2>
+  <p>It takes about a minute: install an authenticator app, scan a code, type one code to check it works, and save your backup codes.</p>
+  <form method="post" action="{{ action }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="start">
+    <button type="submit" class="btn primary">Set up two-step sign-in</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

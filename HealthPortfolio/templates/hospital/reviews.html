@@ -1,0 +1,57 @@
+{% extends "hospital/hospital_base.html" %}
+{% block title %}Reviews and log{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Emergency reviews and access log</h1>
+    <p class="muted">Check every emergency access: was it needed, was the reason right? The log lists every look at a patient's record by this hospital.</p>
+  </div>
+</div>
+
+<section class="panel" id="watch">
+  <h2>Unusual use</h2>
+  <p class="small muted">Staff who opened more than {{ watch_limits[0] }} different patients in one day, or took part in more than
+    {{ watch_limits[1] }} emergency accesses in a week (last 7 days). It may be fine (a busy clinic); check that it was.</p>
+  {% if watch %}
+  <ul>{% for w in watch %}<li><b>{{ w.who }}</b>: {{ w.reasons|join('; ') }}</li>{% endfor %}</ul>
+  {% else %}<p>Nothing unusual in the last 7 days.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>Emergency access</h2>
+  {% if emergencies %}
+    <ul class="ml-list">
+    {% for r in emergencies %}
+      <li class="ml-card {{ 'record' if r.reviewed_at else 'emergency' }}">
+        <div>
+          <p><b>{{ r.created_at|nice_datetime }}</b> · patient {{ r.masked }} …{{ r.locker_end }} · {{ r.who }}, confirmed by {{ r.confirmer_name }}</p>
+          <p>Reason: "{{ r.reason }}"</p>
+          {% if r.reviewed_at %}<p class="small muted">Reviewed {{ r.reviewed_at|nice_datetime }}: {{ r.review_note }}</p>{% endif %}
+        </div>
+        {% if not r.reviewed_at %}
+        <form method="post" class="row">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ r.request_id }}">
+          <label class="sr-only" for="note-{{ r.request_id }}">Review note</label>
+          <input id="note-{{ r.request_id }}" type="text" name="note" maxlength="255" placeholder="e.g. justified: patient unconscious">
+          <button type="submit" class="btn small primary">Mark reviewed</button>
+        </form>
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}<p class="empty">No emergency access so far.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>Access log (last 100)</h2>
+  {% if log %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>When</th><th>Staff</th><th>Patient</th><th>What</th></tr></thead>
+    <tbody>{% for a in log %}
+      <tr><td class="nowrap">{{ a.at|nice_datetime }}</td><td>{{ a.who }}</td><td>{{ a.masked }} …{{ a.locker_end }}</td>
+        <td>{{ {'write:visit': 'added a visit record', 'write:history': 'wrote down reported history', 'verify': 'verified reported history', 'export:fhir': 'downloaded the approved parts (FHIR)', 'document': 'downloaded a document'}.get(a.section, 'viewed ' ~ sections.get(a.section, a.section)) }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">Nothing yet.</p>{% endif %}
+</section>
+{% endblock %}

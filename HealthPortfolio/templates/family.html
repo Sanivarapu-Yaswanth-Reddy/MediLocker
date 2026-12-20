@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Family{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('profile') }}">Profile</a> / Family</p>
+    <h1>Family</h1>
+    <p class="muted">Keep your children's health records and MediLocker numbers in your account. Switch to a child to add their results,
+      allergies and vaccinations; hospitals ask you before they see a child's record. At {{ adult_age }}, you hand the profile over to them.</p>
+  </div>
+</div>
+
+{% if code %}
+<section class="panel notice warning" role="alert">
+  <h2>Handover code for {{ code.name }}</h2>
+  <p>Give {{ code.name }} this code in person. They open <b>{{ code.url }}</b>, type the code and choose their own username and password.
+    The code works once, for {{ code.days }} days, and is shown only now.</p>
+  <p class="locker-number mono" id="handover-code">{{ code.code }}</p>
+  <p><button type="button" class="btn small ghost" data-copy="handover-code">Copy</button></p>
+</section>
+{% endif %}
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="panel">
+  <h2>Profiles you look after</h2>
+  <ul class="ml-list">
+    <li class="ml-card"><div><p><b>{{ g.owner.name }}</b> (you){% if not acting %} · <span class="state ok">viewing now</span>{% endif %}</p></div>
+      {% if acting %}<form method="post" action="{{ url_for('fam.switch') }}">{{ '' }}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="id" value="me"><button type="submit" class="btn small">Switch to me</button></form>{% endif %}</li>
+    {% for c in children %}
+    <li class="ml-card"><div>
+      <p><b>{{ c.name }}</b> · {{ c.age }} years · MediLocker {{ c.locker_id[:4] }} {{ c.locker_id[4:8] }} {{ c.locker_id[8:] }}
+        {% if acting == c.user_id %} · <span class="state ok">viewing now</span>{% endif %}</p>
+      {% if c.adult %}<p class="small">{{ c.name }} is {{ adult_age }} or older: hand the profile over so they control their own record.
+        {% if c.handover_expires %}A handover code is waiting (until {{ c.handover_expires|nice_date }}).{% endif %}</p>{% endif %}
+      </div>
+      <div class="row">
+        {% if not c.adult and acting != c.user_id %}
+        <form method="post" action="{{ url_for('fam.switch') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="id" value="{{ c.user_id }}"><button type="submit" class="btn small primary">Switch to {{ c.name }}</button></form>
+        {% endif %}
+        {% if c.adult %}
+        <form method="post" action="{{ url_for('fam.handover') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="id" value="{{ c.user_id }}"><button type="submit" class="btn small primary">{{ 'New handover code' if c.handover_expires else 'Hand over' }}</button></form>
+        {% endif %}
+        <details class="small"><summary>Delete profile</summary>
+          <form method="post" action="{{ url_for('fam.delete_child') }}" class="row" data-confirm="Delete {{ c.name }}'s profile and all of its data? This can't be undone.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ c.user_id }}">
+            <label class="sr-only" for="del-{{ c.user_id }}">Your password</label>
+            <input id="del-{{ c.user_id }}" type="password" name="current_password" placeholder="Your password" autocomplete="current-password" maxlength="128">
+            <button type="submit" class="btn small danger">Delete</button></form></details>
+      </div></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="panel">
+  <h2>Add a child</h2>
+  <form method="post" action="{{ url_for('fam.add_child') }}" class="form-grid four" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label for="ch-name">Child's name</label><input id="ch-name" type="text" name="name" maxlength="100" value="{{ form.get('name', '') }}"></div>
+    <div class="field"><label for="ch-dob">Date of birth</label><input id="ch-dob" type="date" name="date_of_birth" max="{{ max_dob }}" min="{{ min_dob }}" value="{{ form.get('date_of_birth', '') }}"></div>
+    <div class="field"><label for="ch-gender">Gender</label><select id="ch-gender" name="gender"><option value="">Choose…</option>
+      {% for g_ in genders %}<option value="{{ g_ }}" {% if form.get('gender') == g_ %}selected{% endif %}>{{ g_|capitalize }}</option>{% endfor %}</select></div>
+    <div class="field full"><label class="check"><input type="checkbox" name="consent" value="yes">
+      I am this child's parent or legal guardian, and I agree to the <a href="{{ url_for('privacy_notice') }}" target="_blank" rel="noopener">privacy notice</a> for them.</label></div>
+    <div class="field full"><button type="submit" class="btn primary">Add child</button></div>
+  </form>
+  <p class="small muted">Reference ranges and check-up plans in this app are for adults, so a child's results are shown without "low" or "high".
+    Ask your paediatrician about your child's values.</p>
+</section>
+{% endblock %}

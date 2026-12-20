@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Take over your profile{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block content %}
+<section class="auth-card">
+  <h1>Take over your health record</h1>
+  <p class="muted">Your parent kept your health record and MediLocker number for you. Now that you are 18, it becomes yours:
+    type the handover code they gave you and choose your own username and password.</p>
+  {% if error %}<div class="form-error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  <form method="post" class="stack" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label for="code">Handover code</label>
+      <input id="code" type="text" name="code" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKMN"></div>
+    <div class="field"><label for="username">Choose a username</label>
+      <input id="username" type="text" name="username" maxlength="30" autocapitalize="none" spellcheck="false" value="{{ form.get('username', '') }}"></div>
+    <div class="field"><label for="password">Choose a password</label>
+      <input id="password" type="password" name="password" maxlength="128" autocomplete="new-password">
+      <small class="hint">At least 8 characters, with a letter and a number.</small></div>
+    <div class="field"><label for="confirm_password">Repeat it</label>
+      <input id="confirm_password" type="password" name="confirm_password" maxlength="128" autocomplete="new-password"></div>
+    <label class="check"><input type="checkbox" name="consent" value="yes"> I have read the
+      <a href="{{ url_for('privacy_notice') }}" target="_blank" rel="noopener">privacy notice</a> and agree to it.</label>
+    <button type="submit" class="btn primary block">Take over my record</button>
+  </form>
+</section>
+{% endblock %}

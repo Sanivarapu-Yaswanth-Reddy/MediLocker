@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Documents{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('record_page') }}">My record</a> / Documents</p>
+    <h1>Documents</h1>
+    <p class="muted">Keep prescriptions, discharge summaries, scan reports, vaccination cards and old lab reports with the record.
+      Files are stored encrypted. Hospitals see them only when a request includes "documents" and you approve it.</p>
+  </div>
+</div>
+
+<section class="panel">
+  <h2>Add a document</h2>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="form-grid four" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="upload">
+    <div class="field full"><label for="file">File <span class="optional">PDF, JPG or PNG, up to {{ max_mb }} MB</span></label>
+      <input id="file" type="file" name="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"></div>
+    <div class="field"><label for="title">Name</label><input id="title" type="text" name="title" maxlength="120" value="{{ form.get('title', '') }}" placeholder="e.g. Discharge summary, City Care"></div>
+    <div class="field"><label for="category">Kind</label><select id="category" name="category">
+      {% for k, v in categories.items() %}<option value="{{ k }}" {% if form.get('category') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="doc_date">Date <span class="optional">optional</span></label><input id="doc_date" type="date" name="doc_date" max="{{ today }}" value="{{ form.get('doc_date', '') }}"></div>
+    <div class="field"><span class="label">&nbsp;</span><label class="check"><input type="checkbox" name="private" value="1"> Private</label></div>
+    <div class="field full"><button type="submit" class="btn primary">Save document</button></div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Your documents</h2>
+  {% if docs %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Name</th><th>Kind</th><th>Date</th><th class="num">Size</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for d in docs %}
+      <tr><td><a href="{{ url_for('docs.download', doc_id=d.document_id) }}">{{ d.title }}</a>{% if d.is_sensitive %} <span class="private-tag">Private</span>{% endif %}</td>
+        <td>{{ categories.get(d.category, d.category) }}</td><td class="nowrap">{{ d.doc_date|nice_date if d.doc_date else '—' }}</td>
+        <td class="num">{{ (d.size_bytes / 1024)|round|int }} KB</td>
+        <td class="actions-cell">
+          <form method="post" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="private"><input type="hidden" name="id" value="{{ d.document_id }}">
+            <button type="submit" class="btn small ghost">{{ 'Not private' if d.is_sensitive else 'Private' }}</button></form>
+          <form method="post" class="inline" data-confirm="Delete {{ d.title }}?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{ d.document_id }}">
+            <button type="submit" class="btn small danger-ghost">Delete</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">No documents yet.</p>{% endif %}
+</section>
+{% endblock %}

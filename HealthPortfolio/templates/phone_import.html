@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Import from a phone app{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('lifestyle_page') }}">Lifestyle</a> / Import</p>
+    <h1>Import from a phone health app</h1>
+    <p class="muted">Bring in steps, weight, sleep, blood pressure and resting heart rate from the last {{ days }} days. You see what was found
+      first; days you already filled in are never changed. The file is read and then forgotten, not stored.</p>
+  </div>
+</div>
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+{% if preview %}
+<section class="panel">
+  <h2>Found in {{ preview.source }}</h2>
+  <p>{{ preview.summary.days }} day{{ 's' if preview.summary.days != 1 }} from {{ preview.summary.first|nice_date }} to {{ preview.summary.last|nice_date }}:
+    {% for k, n in preview.summary.counts.items() if n %}{{ n }} day{{ 's' if n != 1 }} of {{ k|replace('_', ' ')|replace('kg', '')|trim }}{{ ', ' if not loop.last }}{% endfor %}.</p>
+  <div class="table-wrap"><table class="data compact"><thead><tr><th>Day</th><th>Values (the last 7 days found)</th></tr></thead><tbody>
+    {% for d, vals in preview.sample %}<tr><td class="nowrap">{{ d|nice_date }}</td><td>{% for k, v in vals.items() %}{{ k|replace('_', ' ') }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <form method="post" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="confirm">
+    <input type="hidden" name="payload" value="{{ preview.payload }}">
+    <button type="submit" class="btn primary">Import these</button>
+    <a class="btn ghost" href="{{ url_for('phone.phone_import') }}">Cancel</a>
+  </form>
+</section>
+{% else %}
+<section class="panel">
+  <form method="post" enctype="multipart/form-data" class="stack" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label for="file">Export file <span class="optional">zip, xml or csv, up to {{ max_mb }} MB</span></label>
+      <input id="file" type="file" name="file" accept=".zip,.xml,.csv,application/zip,text/xml,text/csv"></div>
+    <button type="submit" class="btn primary">Read the file</button>
+  </form>
+  <h3>Where to get the file</h3>
+  <ul class="small">
+    <li><b>iPhone:</b> Health app → your picture → <i>Export All Health Data</i> → share the <code>export.zip</code> to this computer.</li>
+    <li><b>Any other app or a spreadsheet:</b> a CSV with a <code>date</code> column (2026-12-01) and any of <code>steps</code>, <code>weight_kg</code>,
+      <code>sleep_hours</code>, <code>systolic</code>, <code>diastolic</code>, <code>resting_heart_rate</code>.</li>
+  </ul>
+</section>
+{% endif %}
+{% endblock %}
