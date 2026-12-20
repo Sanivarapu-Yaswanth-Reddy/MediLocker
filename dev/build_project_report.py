@@ -567,8 +567,7 @@ for head, pts in (
     ("Security and privacy", ["To protect accounts with hashed passwords, optional two-step sign-in and lock-out after "
                               "repeated wrong passwords.",
                               "To encrypt sensitive text and documents and follow India’s DPDP Act on consent."]),
-    ("Ease of use", ["To provide a clean interface that works on phones and computers, in light and dark mode, with "
-                     "key pages in Hindi."]),
+    ("Ease of use", ["To provide a clean interface that works on phones and computers, in light and dark mode."]),
 ):
     p = P(f"**{head}:**", "left", color=BLUE)
     p.paragraph_format.space_after = Pt(2)
@@ -710,8 +709,8 @@ numbered([
     "national ABDM network and to other systems.",
     "**Private by design.** Passwords are hashed, sensitive text and files are encrypted, private records stay "
     "hidden from hospitals unless the person allows them, and the app follows the DPDP Act.",
-    "**Simple for everyone.** It installs on a phone like an app, uses large buttons and plain words, has key "
-    "pages in Hindi, and is built on free software.",
+    "**Simple for everyone.** It installs on a phone like an app, uses large buttons and plain words, and is "
+    "built on free software.",
 ])
 
 # ================================================================== 8. scope
@@ -736,7 +735,7 @@ numbered([
 H2("Conclusion of Scope")
 P("MediLocker is useful today for a single person or family, and its design allows it to grow into a service for "
   "clinics and, later, to connect with the national ABDM network. The scope can be extended with features such as "
-  "reading scanned reports, SMS reminders and more Indian languages.")
+  "reading scanned reports, SMS reminders and Indian languages.")
 
 # ================================================================== 9. requirements
 H1("Software and Hardware Requirements")
@@ -923,7 +922,7 @@ table(["Version", "What was added"], [
     ["4.0", "MediLocker: numbers and QR cards, hospital portal, consent, access log, guardians, emergency access"],
     ["4.1", "Encryption, two-step sign-in, DPDP privacy notice and data rights, attack testing"],
     ["4.2", "Health data standards: LOINC, ICD-10, FHIR export and import, ABHA number"],
-    ["5.0", "Family profiles, share links, document vault, Hindi, pilot kit"],
+    ["5.0", "Family profiles, share links, document vault, pilot kit"],
     ["Design 6.0", "A calmer, Apple-style design for phones and computers, light and dark mode"],
 ], widths=[3, 13], size=9)
 H2("Tools Used to Build the Prototype")
@@ -939,11 +938,11 @@ bullets([
 H1("Testing")
 P("The application was tested at several levels so that results, privacy rules and security work correctly.")
 bullets([
-    "**Unit testing:** 121 automatic tests check the calculations, such as reference ranges, alerts, check-up "
+    "**Unit testing:** 120 automatic tests check the calculations, such as reference ranges, alerts, check-up "
     "plans, unit conversion and the MediLocker number’s check digit.",
-    "**Scenario testing:** 526 checks act out real use from start to finish, such as registering, adding a lab report, "
+    "**Scenario testing:** 521 checks act out real use from start to finish, such as registering, adding a lab report, "
     "approving a hospital request and sharing a record.",
-    "**Security testing:** 438 checks try to attack the app, for example by opening another person’s record, "
+    "**Security testing:** 434 checks try to attack the app, for example by opening another person’s record, "
     "reusing a logged-out session or uploading a disguised file. All of these were blocked.",
     "**Design checks:** every page was checked on phone and computer sizes, and every colour pair was checked for "
     "readable contrast.",
@@ -1024,7 +1023,7 @@ bullets([
     "Saves time by reading lab report PDFs instead of typing every value.",
     "Puts the patient in control: consent, time limits and a full access log.",
     "Protects data with hashed passwords, encryption and two-step sign-in.",
-    "Works on phones and computers, in light and dark mode, and partly in Hindi.",
+    "Works on phones and computers, in light and dark mode.",
     "Built only with free software, so it costs nothing to run for a small group.",
 ])
 H2("Limitations")
@@ -1033,7 +1032,7 @@ bullets([
     "Scanned or photographed reports cannot be read yet (only text PDFs).",
     "Children’s results are shown without a range, because the built-in ranges are for adults.",
     "There are no SMS reminders, because SMS costs money; reminders are sent by email.",
-    "Only part of the app is available in Hindi.",
+    "The app is available only in English.",
     "Before real patients use it, an independent security test and a legal review would be needed.",
 ])
 
@@ -1062,7 +1061,7 @@ bullets([
     "**Reading scanned reports:** use OCR and machine learning to read photos and scanned lab reports, once enough "
     "safe data is available.",
     "**Reminders:** phone notifications and SMS for medicine doses and check-ups.",
-    "**More languages:** complete Hindi and add other Indian languages.",
+    "**Indian languages:** Hindi, Telugu and other Indian languages.",
     "**Home readings:** several blood pressure or sugar readings a day, with time and context.",
     "**A clinic pilot:** try the hospital portal in a real clinic and measure how many repeat tests are avoided.",
 ])

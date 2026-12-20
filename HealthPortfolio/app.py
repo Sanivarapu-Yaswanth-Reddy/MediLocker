@@ -27,7 +27,6 @@ import config
 import db
 import mailer
 import fhir_export
-import i18n
 import privacy as P
 import standards as STD
 import twofactor
@@ -160,11 +159,6 @@ def icon(name, cls=""):
     return Markup(f'<svg class="icon {escape(cls)}" aria-hidden="true" focusable="false"><use href="{href}"></use></svg>')
 
 
-@app.template_global("_")
-def translate_text(text):
-    return i18n.translate(text, g.get("lang", "en"))
-
-
 @app.context_processor
 def template_globals():
     return {
@@ -180,21 +174,6 @@ def template_globals():
     }
 
 # ====================================================================== security
-
-
-@app.before_request
-def pick_language():
-    """Version 5.0: English or Hindi, from the "lang" cookie set by the switch in the footer."""
-    g.lang = request.cookies.get("lang") if request.cookies.get("lang") in i18n.LANGS else "en"
-
-
-@app.route("/lang", methods=["POST"])
-def set_language():
-    lang = request.form.get("lang")
-    resp = redirect(safe_next(request.form.get("next")) or url_for("home"))
-    if lang in i18n.LANGS:
-        resp.set_cookie("lang", lang, max_age=365 * 86400, samesite="Lax", secure=config.SECURE_COOKIES)
-    return resp
 
 
 @app.before_request
@@ -1143,7 +1122,7 @@ def two_step():
 
 @app.route("/privacy")
 def privacy_notice():
-    return render_template("privacy_hi.html" if g.get("lang") == "hi" else "privacy.html", P=P,
+    return render_template("privacy.html", P=P,
                            emergency_hours=EMERGENCY_HOURS, contact_name=mailer.setting("GRIEVANCE_NAME", "the grievance officer"),
                            contact_email=mailer.setting("GRIEVANCE_EMAIL", ""))
 
@@ -1157,8 +1136,8 @@ def more_page():
 
 @app.route("/leaflet")
 def leaflet():
-    """The printable patient leaflet for pilot clinics (version 5.0), in English or Hindi."""
-    return render_template("leaflet.html", hi=g.get("lang") == "hi")
+    """The printable patient leaflet for pilot clinics (version 5.0)."""
+    return render_template("leaflet.html")
 
 
 @app.route("/privacy/update", methods=["GET", "POST"])

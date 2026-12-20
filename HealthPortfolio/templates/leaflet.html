@@ -3,29 +3,9 @@
 {% block body_class %}report-page{% endblock %}
 {% block content %}
 <div class="page-head no-print">
-  <div><h1>Patient leaflet</h1><p class="muted">For clinics in the MediLocker pilot: print it for the waiting room or the desk.
-    Choose English or हिन्दी at the bottom of the page.</p></div>
+  <div><h1>Patient leaflet</h1><p class="muted">For clinics in the MediLocker pilot: print it for the waiting room or the desk.</p></div>
   <div class="actions"><button type="button" class="btn primary" data-print>Print</button></div>
 </div>
-{% if hi %}
-<article class="panel prose leaflet" lang="hi">
-  <h1>मेडीलॉकर: आपका स्वास्थ्य रिकॉर्ड, आपकी अनुमति से</h1>
-  <p><b>मेडीलॉकर क्या है?</b> आपके लैब नतीजे, एलर्जी, बीमारियाँ, दवाइयाँ और अस्पताल के रिकॉर्ड एक जगह, आपके अपने खाते में।
-    अस्पताल में अपना 12 अंकों का मेडीलॉकर नंबर या कार्ड दिखाएँ: डॉक्टर को पुरानी जानकारी तुरंत मिलती है, जाँचें दोबारा कम करानी पड़ती हैं।</p>
-  <h2>आपकी अनुमति के बिना कुछ नहीं खुलता</h2>
-  <ul>
-    <li>अस्पताल अनुरोध भेजता है; आप ऐप में <b>स्वीकार</b> करते हैं, या ईमेल पर आया 6 अंकों का कोड डेस्क को बताते हैं।</li>
-    <li>आप चुनते हैं कि कौन-से हिस्से और कितने समय के लिए। आप कभी भी पहुँच बंद कर सकते हैं।</li>
-    <li>हर बार रिकॉर्ड देखे जाने पर आपको दिखता है: किसने, कब, क्या देखा।</li>
-    <li>"निजी" चिह्नित रिकॉर्ड तभी दिखते हैं जब आप उस बार अनुमति दें।</li>
-    <li>आपात स्थिति में, जब आप जवाब न दे सकें, दो कर्मचारी मिलकर केवल आपात सारांश 4 घंटे के लिए खोल सकते हैं; आपको और आपके अभिभावकों को बताया जाता है।</li>
-  </ul>
-  <h2>शुरू कैसे करें</h2>
-  <ol><li>खाता बनाएँ (18+), अपने नतीजे और एलर्जी डालें।</li><li>मेडीलॉकर पेज पर अपना नंबर देखें, कार्ड प्रिंट करें।</li>
-    <li>बच्चों के लिए: "परिवार" में बच्चे की प्रोफ़ाइल जोड़ें।</li><li>दो-चरण साइन-इन चालू करें।</li></ol>
-  <p class="small">यह निदान या चिकित्सा सलाह नहीं है। सवाल या शिकायत: डेस्क से पूछें, या ऐप में "आपके डेटा अधिकार" पेज देखें।</p>
-</article>
-{% else %}
 <article class="panel prose leaflet">
   <h1>MediLocker: your health record, opened only with your permission</h1>
   <p><b>What is it?</b> Your lab results, allergies, conditions, medicines and hospital records in one place, in your own account.
@@ -43,5 +23,4 @@
     <li>For children: add their profile under Family.</li><li>Turn on two-step sign-in.</li></ol>
   <p class="small">General information, not medical advice. Questions or complaints: ask the desk, or use "Your data rights" in the app.</p>
 </article>
-{% endif %}
 {% endblock %}

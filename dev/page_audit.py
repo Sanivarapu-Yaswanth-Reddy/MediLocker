@@ -123,7 +123,7 @@ def token(c, url):
     return re.search(r'name="csrf_token" value="([^"]+)"', c.get(url).get_data(as_text=True)).group(1)
 
 
-SKIP = ("/logout", "/static/", "/export", "/download", "/sw.js", "/manifest", ".csv", ".json", "/lang",
+SKIP = ("/logout", "/static/", "/export", "/download", "/sw.js", "/manifest", ".csv", ".json", 
         "/hospital/logout", "/file/", "/card.png", "/qr")
 
 
@@ -174,9 +174,6 @@ for user in ("demo_ravi", "demo_asha"):
     c.post("/login", data={"csrf_token": token(c, "/login"), "username": user, "password": "Demo1234"})
     total += crawl(c, ["/dashboard", "/more"] + [str(r) for r in app.url_map.iter_rules()
                        if "GET" in r.methods and not r.arguments and not str(r).startswith("/hospital")], user)
-    for lang in ("hi",):
-        c.post("/lang", data={"csrf_token": token(c, "/dashboard"), "lang": lang, "next": "/dashboard"})
-        total += crawl(c, ["/dashboard", "/more", "/record", "/locker", "/health"], user + " [hi]", limit=20)
 
 # guest pages
 g = app.test_client()

@@ -8,13 +8,13 @@
 
 <div class="page-head">
   <div>
-    <h1>{{ _("MediLocker") }}</h1>
-    <p class="muted">{{ _("Show your MediLocker number or card at a hospital. Staff can only open your record after you (or a guardian) approve, only the parts you approve, and only for a limited time. Every look is listed below.") }}</p>
+    <h1>MediLocker</h1>
+    <p class="muted">Show your MediLocker number or card at a hospital. Staff can only open your record after you (or a guardian) approve, only the parts you approve, and only for a limited time. Every look is listed below.</p>
   </div>
   <div class="actions">
-    <a class="btn" href="{{ url_for('ml.locker_card') }}">{{ _("Print my card") }}</a>
-    <a class="btn ghost" href="{{ url_for('share.share') }}">{{ _("Share with a doctor or carer") }}</a>
-    <a class="btn ghost" href="{{ url_for('docs.documents') }}">{{ _("Documents") }}</a>
+    <a class="btn" href="{{ url_for('ml.locker_card') }}">Print my card</a>
+    <a class="btn ghost" href="{{ url_for('share.share') }}">Share with a doctor or carer</a>
+    <a class="btn ghost" href="{{ url_for('docs.documents') }}">Documents</a>
   </div>
 </div>
 
@@ -25,13 +25,13 @@
 <section class="locker-id panel" id="ids">
   <div class="locker-qr" aria-hidden="true">{{ qr|safe }}</div>
   <div>
-    <span class="stat-label">{{ _("Your MediLocker number") }}</span>
+    <span class="stat-label">Your MediLocker number</span>
     <p class="locker-number" id="locker-number">{{ locker }}</p>
     <p class="small muted">The last digit is a check digit, so a mistyped number is caught at the desk. The QR code opens the
       hospital's lookup page with your number filled in; it does not open your record.</p>
     <div class="row">
-      <button type="button" class="btn small ghost" data-copy="locker-number">{{ _("Copy") }}</button>
-      <a class="btn small ghost" href="{{ url_for('ml.locker_card', emergency=1) }}">{{ _("Card with blood group and allergies") }}</a>
+      <button type="button" class="btn small ghost" data-copy="locker-number">Copy</button>
+      <a class="btn small ghost" href="{{ url_for('ml.locker_card', emergency=1) }}">Card with blood group and allergies</a>
     </div>
     <form method="post" class="row abha-form" novalidate>
       {{ ui.csrf() }}<input type="hidden" name="action" value="abha">
@@ -41,14 +41,14 @@
       <label for="abha_address">ABHA address <span class="optional">optional</span></label>
       <input id="abha_address" type="text" name="abha_address" maxlength="40" placeholder="yourname@abdm" autocapitalize="none" spellcheck="false"
              value="{{ form.get('abha_address') if form.get('action') == 'abha' else (g.user.abha_address or '') }}">
-      <button type="submit" class="btn small">{{ _("Save") }}</button>
+      <button type="submit" class="btn small">Save</button>
     </form>
     {% if errors.abha %}<p class="form-error" role="alert">{{ errors.abha }}</p>{% endif %}
   </div>
 </section>
 
 <section class="panel" id="requests">
-  <h2>{{ _("Waiting for your answer") }}</h2>
+  <h2>Waiting for your answer</h2>
   {% if pending %}
     <ul class="ml-list">
     {% for r in pending %}
@@ -60,10 +60,10 @@
         </div>
         <div class="row">
           <form method="post" class="approve-form">{{ ui.csrf() }}<input type="hidden" name="action" value="approve"><input type="hidden" name="id" value="{{ r.request_id }}">
-            <button type="submit" class="btn primary">{{ _("Approve") }}</button>
-            <label class="check small"><input type="checkbox" name="private" value="1"> {{ _("also show records I marked private") }}</label></form>
+            <button type="submit" class="btn primary">Approve</button>
+            <label class="check small"><input type="checkbox" name="private" value="1"> also show records I marked private</label></form>
           <form method="post">{{ ui.csrf() }}<input type="hidden" name="action" value="deny"><input type="hidden" name="id" value="{{ r.request_id }}">
-            <button type="submit" class="btn danger-ghost">{{ _("Refuse") }}</button></form>
+            <button type="submit" class="btn danger-ghost">Refuse</button></form>
         </div>
       </li>
     {% endfor %}
@@ -75,7 +75,7 @@
 </section>
 
 <section class="panel" id="active">
-  <h2>{{ _("Open access now") }}</h2>
+  <h2>Open access now</h2>
   {% if active %}
     <ul class="ml-list">
     {% for r in active %}
@@ -87,7 +87,7 @@
             {{ 'in the app' if r.decided_via == 'APP' else 'with the emailed code' }}.{% endif %}</p>
         </div>
         <form method="post" data-confirm="End this access now?">{{ ui.csrf() }}<input type="hidden" name="action" value="revoke">
-          <input type="hidden" name="id" value="{{ r.request_id }}"><button type="submit" class="btn danger-ghost">{{ _("End access now") }}</button></form>
+          <input type="hidden" name="id" value="{{ r.request_id }}"><button type="submit" class="btn danger-ghost">End access now</button></form>
       </li>
     {% endfor %}
     </ul>
@@ -97,7 +97,7 @@
 </section>
 
 <section class="panel" id="records">
-  <h2>{{ _("Hospital records") }}</h2>
+  <h2>Hospital records</h2>
   {% if visits %}
     <ul class="ml-list">
     {% for v in visits %}
@@ -117,7 +117,7 @@
     <p class="empty">No hospital has added a visit record yet.</p>
   {% endif %}
   {% if reported %}
-    <h3>{{ _("History you or a guardian told a hospital") }}</h3>
+    <h3>History you or a guardian told a hospital</h3>
     <ul class="ml-list">
     {% for e in reported %}
       <li class="ml-card">
@@ -133,7 +133,7 @@
 </section>
 
 <section class="panel" id="guardians">
-  <h2>{{ _("Guardians") }}</h2>
+  <h2>Guardians</h2>
   <p class="small muted">A guardian is someone you trust (for example a son, daughter or spouse) who has their own account. They can answer
     hospital requests for you when you cannot, are shown as your emergency contacts, and see who opened your record. They do not see your results.</p>
   {% if guardians %}
@@ -161,7 +161,7 @@
   </form>
 
   {% if caring %}
-    <h3>{{ _("People you look after") }}</h3>
+    <h3>People you look after</h3>
     <ul class="ml-list">
     {% for l in caring %}
       <li class="ml-card">
@@ -181,7 +181,7 @@
 </section>
 
 <section class="panel" id="history">
-  <h2>{{ _("Who opened your record") }}</h2>
+  <h2>Who opened your record</h2>
   {% if history %}
     <ul class="ml-list">
     {% for r in history %}

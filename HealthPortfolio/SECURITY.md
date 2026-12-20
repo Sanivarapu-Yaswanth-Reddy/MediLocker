@@ -100,7 +100,6 @@ Run them again after every change, and pip-audit at least monthly: new vulnerabi
 - **Not tested by an outsider.** These tests were written by the same people who wrote the app. An independent penetration test is needed before real patients use the app (see section 6).
 - **Share links are bearer links.** Anyone holding the link (and the PIN, if set) can open it until it expires or is ended. The patient
   is told this on the Share page, and every opening is listed.
-- **Hindi is partial.** The patient's MediLocker journey and the privacy notice are in Hindi; other pages and the hospital portal are English.
 - **Children's ranges.** Results of children are shown without a reference range; paediatric ranges are not built in.
 - **Legal review.** The DPDP features follow the Act and Rules as published in November 2025. A lawyer should confirm them, together with ABDM's health data policy and whether MediLocker must register as a consent manager.
 

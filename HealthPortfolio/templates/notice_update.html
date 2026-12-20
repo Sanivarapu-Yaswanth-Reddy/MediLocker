@@ -5,13 +5,13 @@
 <section class="auth-card wide">
   <h1>{{ 'Please read our privacy notice' if first else 'Our privacy notice has changed' }}</h1>
   <p>{{ P.NOTICE_CHANGES }}</p>
-  <p>Read the <a href="{{ url_for('privacy_notice') }}" target="_blank" rel="noopener">{{ _("privacy notice") }}</a> (version {{ P.NOTICE_VERSION }},
+  <p>Read the <a href="{{ url_for('privacy_notice') }}" target="_blank" rel="noopener">privacy notice</a> (version {{ P.NOTICE_VERSION }},
     {{ P.NOTICE_DATE }}). Your agreement is recorded with the date and the version.</p>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   <form method="post" class="stack" action="{{ url_for('notice_update', next=next_url) if next_url else url_for('notice_update') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="check"><input type="checkbox" name="consent" value="yes"> {{ _("I have read the privacy notice and agree to it.") }}</label>
-    <button type="submit" class="btn primary block">{{ _("Continue") }}</button>
+    <label class="check"><input type="checkbox" name="consent" value="yes"> I have read the privacy notice and agree to it.</label>
+    <button type="submit" class="btn primary block">Continue</button>
   </form>
   <p class="small muted">Don't agree? You can still <a href="{{ url_for('profile') }}#delete">download your data or delete your account</a>.</p>
 </section>

@@ -53,8 +53,8 @@ GROUPS = [
      ["fieldcrypt.py", "twofactor.py", "privacy.py", "grievances.py", "public_stats.py"]),
     ("Data Exchange", "Moving data in and out: FHIR R4 records and phone health app files.",
      ["fhir_export.py", "health_import.py", "phone_import.py"]),
-    ("Support Modules", "Database connection, translations, email, hosted settings and the web server entry point.",
-     ["db.py", "i18n.py", "mailer.py", "config_env.py", "wsgi.py"]),
+    ("Support Modules", "Database connection, email, hosted settings and the web server entry point.",
+     ["db.py", "mailer.py", "config_env.py", "wsgi.py"]),
     ("Administration Tools", "Small programs run by the person who operates MediLocker.",
      ["add_hospital.py", "reset_password.py", "encrypt_data.py", "purge_old_logs.py", "send_reminders.py",
       "seed_demo.py", "sqlite_demo.py", "pythonanywhere_setup.py"]),
@@ -64,6 +64,11 @@ GROUPS = [
      "page the same layout and menus; the other pages fill in its content block.",
      None),
     ("Hospital Pages", "The HTML templates for the hospital portal used by doctors, nurses and the front desk.", None),
+    ("Unit Tests", "The automatic tests for the parts of MediLocker that need no web server or database. "
+     "Run them with:  python -m unittest discover -s tests", ["tests/" + f for f in sorted(os.listdir(
+         os.path.join(APP, "tests"))) if f.endswith(".py")]),
+    ("Settings Files", "The small files that tell a computer or a hosting service how to run MediLocker.",
+     ["requirements.txt", ".python-version", "Procfile", ".do/app.yaml"]),
     ("Style and Scripts", "The style sheet (CSS) that gives the app its look in light and dark mode, and the "
      "JavaScript that makes forms quicker to use and lets the app work like an installed phone app.", None),
 ]
@@ -97,8 +102,7 @@ WEB = {
     "templates/notice_update.html": ("Consent", "Agree again when the privacy notice changes."),
     "templates/offline.html": ("Offline", "Shown by the installed app when there is no connection."),
     "templates/phone_import.html": ("Syncing", "Import steps, weight, sleep and blood pressure from a phone app."),
-    "templates/privacy.html": ("Policy", "The full privacy notice in English."),
-    "templates/privacy_hi.html": ("Hindi", "The full privacy notice in Hindi."),
+    "templates/privacy.html": ("Policy", "The full privacy notice."),
     "templates/profile.html": ("Profile", "Personal details, password, email and account settings."),
     "templates/record.html": ("Record", "Conditions, allergies and medicines."),
     "templates/recovery_code.html": ("Backup", "Shows the recovery code once, to save safely."),
@@ -124,16 +128,34 @@ WEB = {
     "templates/hospital/terms.html": ("Terms", "The terms staff accept before using the portal."),
     "static/css/style.css": ("Styling", "The whole look of the app: colours, layout, light and dark mode."),
     "static/js/app.js": ("Interaction", "Live range checks, confirmations, unsaved-change warnings and more."),
+    "tests/test_fieldcrypt.py": ("Confidentiality", "Tests that sensitive text is encrypted and decrypted correctly."),
+    "tests/test_locker_logic.py": ("Lockers", "Tests MediLocker numbers, check digits, codes and signed visit records."),
+    "tests/test_logic.py": ("Accuracy", "Tests ranges, statuses, alerts, check-ups, heart risk and input checks."),
+    "tests/test_privacy.py": ("Compliance", "Tests the DPDP Act rules: consent, notices, data rights."),
+    "tests/test_reminders.py": ("Scheduling", "Tests when reminder emails are due and what they say."),
+    "tests/test_report_reader.py": ("Parsing", "Tests reading values, units and dates from lab report text."),
+    "tests/test_standards.py": ("Terminology", "Tests LOINC and ICD-10 codes, ABHA numbers and addresses."),
+    "tests/test_twofactor.py": ("Tokens", "Tests the six-digit codes of two-step sign-in."),
+    "tests/test_v5.py": ("Regression", "Tests the version 5.0 parts: phone imports, units, trends, statistics."),
+    "requirements.txt": ("Dependencies", "The Python libraries MediLocker needs, installed with pip."),
+    ".python-version": ("Runtime", "The Python version the hosting service should use."),
+    "Procfile": ("Process", "How a hosting service starts the web server."),
+    ".do/app.yaml": ("Hosting", "The app and database layout for DigitalOcean App Platform (no secrets)."),
     "static/js/sw.js": ("Caching", "The service worker: shows the offline page; never stores health pages."),
 }
 _tpl = os.path.join(APP, "templates")
 _found = sorted(os.path.relpath(os.path.join(d, f), APP).replace(os.sep, "/")
                 for d, _, fs in os.walk(_tpl) for f in fs if f.endswith(".html"))
 _found += ["static/css/style.css", "static/js/app.js", "static/js/sw.js"]
+_found += ["tests/" + f for f in os.listdir(os.path.join(APP, "tests")) if f.endswith(".py")]
+_found += ["requirements.txt", ".python-version", "Procfile", ".do/app.yaml"]
 assert set(_found) == set(WEB), f"web files without a heading: {sorted(set(_found) ^ set(WEB))}"
-GROUPS[-3] = GROUPS[-3][:2] + ([k for k in WEB if k.startswith("templates/") and not k.startswith("templates/hospital/")],)
-GROUPS[-2] = GROUPS[-2][:2] + ([k for k in WEB if k.startswith("templates/hospital/")],)
-GROUPS[-1] = GROUPS[-1][:2] + ([k for k in WEB if k.startswith("static/")],)
+_web = {"Patient Pages": [k for k in WEB if k.startswith("templates/") and not k.startswith("templates/hospital/")],
+        "Hospital Pages": [k for k in WEB if k.startswith("templates/hospital/")],
+        "Style and Scripts": [k for k in WEB if k.startswith("static/")]}
+GROUPS = [g[:2] + (_web[g[0]],) if g[0] in _web else g for g in GROUPS]
+_order = ["Unit Tests", "Settings Files"]      # these two come last
+GROUPS = [g for g in GROUPS if g[0] not in _order] + [g for name in _order for g in GROUPS if g[0] == name]
 # one word for what each file does: used as its heading in the index
 WORDS = {
     "app.py": "Website",
@@ -144,7 +166,7 @@ WORDS = {
     "fieldcrypt.py": "Encryption", "twofactor.py": "Authentication", "privacy.py": "Privacy",
     "grievances.py": "Grievances", "public_stats.py": "Statistics",
     "fhir_export.py": "Exchange", "health_import.py": "Importing", "phone_import.py": "Medication",
-    "db.py": "Database", "i18n.py": "Translation", "mailer.py": "Email", "config_env.py": "Settings",
+    "db.py": "Database", "mailer.py": "Email", "config_env.py": "Settings",
     "wsgi.py": "Server",
     "add_hospital.py": "Onboarding", "reset_password.py": "Recovery", "encrypt_data.py": "Securing",
     "purge_old_logs.py": "Cleanup", "send_reminders.py": "Mailing", "seed_demo.py": "Samples",
@@ -163,7 +185,7 @@ def word(f):
 
 def shown_name(f):
     if f in WEB:
-        return f.split("/", 1)[1]
+        return f.split("/", 1)[1] if f.startswith(("templates/", "static/")) else f
     return os.path.basename(f)
 
 MASK = [  # values that are fine in a demo but have no place in a printed listing
@@ -345,8 +367,16 @@ def describe(path):
     return first[:1].upper() + first[1:]
 
 
+FULL = True   # True: every line exactly as written. False: only the important comments (dev/code_trim.py)
+
+
+def read_code(path):
+    text = open(path, encoding="utf-8").read().expandtabs(4)
+    return text if FULL else trim(path, text)
+
+
 def listing(path):
-    text = trim(path, open(path, encoding="utf-8").read().expandtabs(4))
+    text = read_code(path)
     for rx, rep in MASK:
         text = rx.sub(rep, text)
     lines = text.rstrip("\n").split("\n")
@@ -410,8 +440,7 @@ present = {f for f in os.listdir(APP) if f.endswith(".py")} | {os.path.join("sql
     os.path.join(APP, "sql")) if f.endswith(".sql")}
 missing = sorted(present - set(all_files) - {"config.py"})
 assert not missing, f"files not placed in a group: {missing}"
-counts = {f: trim(f, open(os.path.join(APP, f), encoding="utf-8").read().expandtabs(4)).count("\n")
-          for f in all_files}
+counts = {f: read_code(os.path.join(APP, f)).rstrip("\n").count("\n") + 1 for f in all_files}
 
 doc.add_heading("About This Listing", level=1)
 def _lines(ext):
@@ -419,28 +448,29 @@ def _lines(ext):
 
 
 P(f"This document contains the complete source code of MediLocker: **{len(all_files)} files** and about "
-  f"**{round(sum(counts.values()), -2):,} lines** in five languages:")
-for lang, use, ext in (("Python (Flask)", "the program: pages, rules, security", ".py"),
+  f"**{round(sum(counts.values()), -2):,} lines**, printed exactly as written, with every comment:")
+for lang, use, ext in (("Python (Flask)", "the program, its tools and its unit tests", ".py"),
                        ("SQL (MySQL)", "the database tables and reference data", ".sql"),
                        ("HTML (Jinja templates)", "the layout of every page", ".html"),
                        ("CSS", "the look: colours, layout, light and dark mode", ".css"),
-                       ("JavaScript", "quicker forms and the installable phone app", ".js")):
+                       ("JavaScript", "quicker forms and the installable phone app", ".js"),
+                       ("Settings files", "libraries to install and how a server starts the app", None)):
     bp = doc.add_paragraph(style="List Bullet")
     bp.paragraph_format.space_after = Pt(2)
-    runs(bp, f"**{lang}**: {use} (about {round(_lines(ext), -1):,} lines)")
-P("Only the automatic test scripts are kept in the project folder and not printed here. The whole project, "
-  "including the tests, is on GitHub: **https://github.com/Sanivarapu-Yaswanth-Reddy/MediLocker**")
+    n = _lines(ext) if ext else sum(v for f, v in counts.items() if not f.endswith((".py", ".sql", ".html",
+                                                                                         ".css", ".js")))
+    runs(bp, f"**{lang}**: {use} (about {round(n, -1) if n > 20 else n:,} lines)")
+P("The same code is on GitHub: **https://github.com/Sanivarapu-Yaswanth-Reddy/MediLocker**")
 P("The files are grouped by what they do, and numbered the same way as in the index. Each file is listed by one word "
   "for what it does (for example, 2.1 Calculations); the line under it gives the file name, a one-line "
   "description and its number of lines. Every line of code is numbered so that it can be referred to during the viva.")
-P("To keep the listing easy to read, only the important notes are kept in the code: the section headings and a "
-  "one-line summary at the top of each file and function. Other comments were taken out of this printed copy only; "
-  "the program itself is unchanged.")
+
 side_heading("Left Out on Purpose")
 P("**config.py** holds the real database password, the secret key and the encryption keys, so it is never "
   "printed or shared. A safe copy of the settings it contains is shown in **config_env.py**, which reads them "
-  "from the server's environment instead. In **seed_demo.py**, the demo password and the demo authenticator "
-  "secret are replaced by a row of stars, here and in the demo notices in i18n.py and the page templates.")
+  "from the server's environment instead. The demo password and the demo authenticator secret are replaced by "
+  "a row of stars wherever they appear. The app's icons are pictures, not code, so they are not printed. The "
+  "developer tools in the dev folder (test suites and the scripts that build these documents) are on GitHub.")
 # ================================================================== the code
 for g, (chapter, intro, files) in enumerate(GROUPS, 1):
     doc.add_heading(f"{g}. {chapter}", level=1)

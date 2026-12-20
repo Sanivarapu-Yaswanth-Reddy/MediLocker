@@ -3,7 +3,7 @@
 {% block body_class %}auth{% endblock %}
 {% block content %}
 <section class="auth-card">
-  <h1>{{ _("Enter your sign-in code") }}</h1>
+  <h1>Enter your sign-in code</h1>
   <p class="muted">Open your authenticator app and type the 6-digit code for {{ 'MediLocker hospital' if 'hospital' in base else 'MediLocker' }}.
     Lost your phone? Type one of your backup codes instead.</p>
 
@@ -12,20 +12,20 @@
 
   <form method="post" action="{{ action }}" class="stack" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="field"><label for="code">{{ _("Code") }}</label>
+    <div class="field"><label for="code">Code</label>
       <input id="code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="characters"
              spellcheck="false" maxlength="16" required autofocus class="code-input">
       <small class="hint">A 6-digit code from the app{{ ' (or from the email)' if can_email }}, or a backup code like ABCDE-FGHJK.</small></div>
-    <button type="submit" class="btn primary block">{{ _("Continue") }}</button>
+    <button type="submit" class="btn primary block">Continue</button>
   </form>
 
   {% if can_email %}
   <form method="post" action="{{ action }}" class="stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="email">
-    <button type="submit" class="btn ghost block">{{ _("Email me a code instead") }}</button>
+    <button type="submit" class="btn ghost block">Email me a code instead</button>
   </form>
   {% endif %}
 
-  <div class="auth-links"><a href="{{ cancel }}">{{ _("Start again") }}</a></div>
+  <div class="auth-links"><a href="{{ cancel }}">Start again</a></div>
 </section>
 {% endblock %}

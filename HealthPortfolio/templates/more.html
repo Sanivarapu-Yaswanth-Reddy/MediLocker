@@ -5,14 +5,14 @@
 {% macro row(endpoint, label, ico, sub=None, tone='') -%}
   <li><a href="{{ url_for(endpoint) }}">
     <span class="glyph {{ tone }}">{{ icon(ico) }}</span>
-    <span class="label-text">{{ _(label) }}{% if sub %}<small>{{ _(sub) }}</small>{% endif %}</span>
+    <span class="label-text">{{ label }}{% if sub %}<small>{{ sub }}</small>{% endif %}</span>
     {{ caller() if caller is defined }}{{ icon('chevron', 'chev') }}</a></li>
 {%- endmacro %}
 <div class="page-head">
-  <div><h1>{{ _('More') }}</h1><p class="muted">{{ _('Everything else in MediLocker.') }}</p></div>
+  <div><h1>More</h1><p class="muted">Everything else in MediLocker.</p></div>
 </div>
 
-<p class="group-title">{{ _('Health') }}</p>
+<p class="group-title">Health</p>
 <ul class="group-list">
   {{ row('history_page', 'History', 'history', 'Charts of each test over time', 'info') }}
   {{ row('lifestyle_page', 'Lifestyle', 'lifestyle', 'Sleep, steps, weight and more', 'ok') }}
@@ -21,20 +21,20 @@
   {% call row('alerts_page', 'Alerts', 'alerts', 'Results outside the range', 'high') %}{% if open_alert_count %}<span class="count">{{ open_alert_count }}</span>{% endif %}{% endcall %}
 </ul>
 
-<p class="group-title">{{ _('My record') }}</p>
+<p class="group-title">My record</p>
 <ul class="group-list">
   {{ row('docs.documents', 'Documents', 'document', 'Prescriptions, discharge papers, scans', 'info') }}
   {{ row('phone.medicine_chart', 'Medicine chart', 'pill', 'A weekly chart to print') }}
   {{ row('phone.phone_import', 'Import from a phone app', 'phone', 'Apple Health or a CSV file', 'gray') }}
 </ul>
 
-<p class="group-title">{{ _('Sharing and family') }}</p>
+<p class="group-title">Sharing and family</p>
 <ul class="group-list">
   {{ row('share.share', 'Share with a doctor or carer', 'share', 'A read-only link for a set time') }}
   {{ row('fam.family', 'Family', 'family', "Your children's records", 'ok') }}
 </ul>
 
-<p class="group-title">{{ _('Account and privacy') }}</p>
+<p class="group-title">Account and privacy</p>
 <ul class="group-list">
   {{ row('profile', 'Profile and settings', 'profile', 'Details, password, email', 'gray') }}
   {{ row('two_step', 'Two-step sign-in', 'key', 'A code from your phone as well', 'info') }}
@@ -44,6 +44,6 @@
 
 <form method="post" action="{{ url_for('logout') }}" class="center-text">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <button type="submit" class="btn danger-ghost">{{ icon('logout') }} {{ _("Log out") }}</button>
+  <button type="submit" class="btn danger-ghost">{{ icon('logout') }} Log out</button>
 </form>
 {% endblock %}

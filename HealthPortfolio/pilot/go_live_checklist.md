@@ -20,5 +20,5 @@ Tick every line. If one can't be ticked, the pilot waits.
 ## Clinic
 - [ ] The clinic is added with its real HFR ID (`add_hospital.py ... --hfr IN...`), and its admin accepted the hospital terms.
 - [ ] Every staff member has their own account and two-step sign-in, and has read the staff quick guide.
-- [ ] The desk has the consent script and printed leaflets (English and Hindi).
+- [ ] The desk has the consent script and printed leaflets.
 - [ ] A paper form for the time-at-registration measure is ready (see the evaluation plan).

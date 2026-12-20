@@ -1,5 +1,5 @@
 """Tests for the pure parts of version 5.0: phone health imports, blood pressure and unit entry,
-trend lines, document types, anonymised statistics and languages. No database needed.
+trend lines, document types, and anonymised statistics. No database needed.
 
 Run from the project folder:   python -m unittest discover tests -v
 """
@@ -14,7 +14,6 @@ from decimal import Decimal
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import health_import as H  # noqa: E402
-import i18n  # noqa: E402
 import logic  # noqa: E402
 import public_stats as PS  # noqa: E402
 import report_reader as RR  # noqa: E402
@@ -138,13 +137,6 @@ class Stats(unittest.TestCase):
         self.assertEqual(PS.chapter("C50.9"), "Cancers")
         self.assertIsNone(PS.chapter("Z99"))
 
-
-class Languages(unittest.TestCase):
-    def test_hindi_with_english_fallback(self):
-        self.assertEqual(i18n.translate("Log in", "hi"), "लॉग इन")
-        self.assertEqual(i18n.translate("Log in", "en"), "Log in")
-        self.assertEqual(i18n.translate("Not translated yet", "hi"), "Not translated yet")
-        self.assertTrue(all(v.strip() for v in i18n.HI.values()))
 
 
 if __name__ == "__main__":

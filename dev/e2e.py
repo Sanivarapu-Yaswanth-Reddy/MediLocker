@@ -1594,18 +1594,7 @@ check(cf.post("/medicines/dose", data={"csrf_token": token(cf, "/dashboard"), "i
 html = cv.get("/medicines/chart").get_data(as_text=True)
 check("Sertraline" in html and "Night" in html, "the printable medicine chart lists medicines and times")
 
-# ---- Hindi, the leaflet, pilot measures, anonymised statistics
-ch = app.test_client()
-ch.post("/lang", data={"csrf_token": token(ch, "/login"), "lang": "hi", "next": "/login"})
-html = ch.get("/login").get_data(as_text=True)
-check("फिर से स्वागत है" in html and 'lang="hi"' in html, "the log-in page can be shown in Hindi")
-check("गोपनीयता सूचना" in ch.get("/privacy").get_data(as_text=True) and "डेटा संरक्षण बोर्ड" in ch.get("/privacy").get_data(as_text=True),
-      "the privacy notice has a full Hindi version")
-check("मेडीलॉकर: आपका स्वास्थ्य रिकॉर्ड" in ch.get("/leaflet").get_data(as_text=True), "the patient leaflet in Hindi")
-ch.post("/lang", data={"csrf_token": token(ch, "/login"), "lang": "en", "next": "/login"})
-check("Welcome back" in ch.get("/login").get_data(as_text=True), "and back to English")
-r = ch.post("/lang", data={"csrf_token": token(ch, "/login"), "lang": "fr", "next": "//evil.example"})
-check("evil" not in r.headers.get("Location", "") and "lang=fr" not in r.headers.get("Set-Cookie", ""), "an unknown language or an outside address is ignored")
+# ---- the leaflet, pilot measures, anonymised statistics
 check("Nothing opens without you" in app.test_client().get("/leaflet").get_data(as_text=True), "the English leaflet is public")
 hadmP = staff("demo_admin")
 html = hadmP.get("/hospital/pilot").get_data(as_text=True)

@@ -4,34 +4,34 @@
 {% block body_class %}auth{% endblock %}
 {% block content %}
 <section class="auth-card">
-  <h1>{{ _("Welcome back") }}</h1>
-  <p class="muted">{{ _("Log in to see your results, trends and guidance.") }}</p>
+  <h1>Welcome back</h1>
+  <p class="muted">Log in to see your results, trends and guidance.</p>
 
   {% if error %}
   <div class="form-error" role="alert">
     <p>{{ error }}</p>
-    <p class="small">{{ _("Forgot your password?") }} <a href="{{ url_for('forgot_password') }}">{{ _("Reset it with your recovery code") }}</a>.</p>
+    <p class="small">Forgot your password? <a href="{{ url_for('forgot_password') }}">Reset it with your recovery code</a>.</p>
   </div>
   {% endif %}
 
   <form method="post" action="{{ url_for('login', next=next_url) if next_url else url_for('login') }}" class="stack" novalidate data-validate>
     {{ ui.csrf() }}
-    <div class="field"><label for="username">{{ _("Username") }}</label>
+    <div class="field"><label for="username">Username</label>
       <input id="username" type="text" name="username" value="{{ username or '' }}" autocomplete="username"
              autocapitalize="none" spellcheck="false" required maxlength="30" autofocus></div>
     <div class="field">
-      <label for="password">{{ _("Password") }}</label>
+      <label for="password">Password</label>
       <div class="password-wrap">
         <input id="password" type="password" name="password" autocomplete="current-password" required maxlength="128">
-        <button type="button" class="btn ghost small reveal" data-reveal="password" aria-label="Show password">{{ _("Show") }}</button>
+        <button type="button" class="btn ghost small reveal" data-reveal="password" aria-label="Show password">Show</button>
       </div>
     </div>
-    <button type="submit" class="btn primary block">{{ _("Log in") }}</button>
+    <button type="submit" class="btn primary block">Log in</button>
   </form>
 
   <div class="auth-links">
-    <a href="{{ url_for('forgot_password') }}">{{ _("Forgot password?") }}</a>
-    <span>{{ _("No account?") }} <a href="{{ url_for('register') }}">{{ _("Create one") }}</a></span>
+    <a href="{{ url_for('forgot_password') }}">Forgot password?</a>
+    <span>No account? <a href="{{ url_for('register') }}">Create one</a></span>
   </div>
 </section>
 {% endblock %}

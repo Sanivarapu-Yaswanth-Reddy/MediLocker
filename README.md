@@ -28,7 +28,7 @@ health information).
 - Family profiles, guardians, time-limited share links and an encrypted document vault
 - Encryption of sensitive data, two-step sign-in, and privacy rules following India's DPDP Act
 - Health data standards: LOINC test codes, ICD-10 diagnoses, FHIR R4 export and ABHA numbers
-- Works on phones and computers, in light and dark mode, with key pages in Hindi
+- Works on phones and computers, in light and dark mode
 
 ## Languages and tools
 

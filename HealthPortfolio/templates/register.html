@@ -4,53 +4,53 @@
 {% block body_class %}auth{% endblock %}
 {% block content %}
 <section class="auth-card wide">
-  <h1>{{ _("Create your account") }}</h1>
-  <p class="muted">{{ _("Your date of birth and gender pick the right reference range for each test. Adults (18+) only.") }}</p>
+  <h1>Create your account</h1>
+  <p class="muted">Your date of birth and gender pick the right reference range for each test. Adults (18+) only.</p>
 
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
 
   <form method="post" class="form-grid" novalidate data-validate>
     {{ ui.csrf() }}
-    <div class="field"><label for="username">{{ _("Username") }}</label>
+    <div class="field"><label for="username">Username</label>
       <input id="username" type="text" name="username" value="{{ form.get('username', '') }}" required
              minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" autocomplete="username"
              autocapitalize="none" spellcheck="false" aria-describedby="username-hint">
-      <small id="username-hint" class="hint">{{ _("3–30 characters: letters, numbers, . _ -") }}</small></div>
-    <div class="field"><label for="name">{{ _("Full name") }}</label>
+      <small id="username-hint" class="hint">3–30 characters: letters, numbers, . _ -</small></div>
+    <div class="field"><label for="name">Full name</label>
       <input id="name" type="text" name="name" value="{{ form.get('name', '') }}" required maxlength="100" autocomplete="name"></div>
 
     <div class="field">
-      <label for="password">{{ _("Password") }}</label>
+      <label for="password">Password</label>
       <div class="password-wrap">
         <input id="password" type="password" name="password" required minlength="8" maxlength="128"
                autocomplete="new-password" aria-describedby="password-hint" data-strength>
-        <button type="button" class="btn ghost small reveal" data-reveal="password" aria-label="Show password">{{ _("Show") }}</button>
+        <button type="button" class="btn ghost small reveal" data-reveal="password" aria-label="Show password">Show</button>
       </div>
-      <small id="password-hint" class="hint">{{ _("At least 8 characters, with a letter and a number.") }}</small>
+      <small id="password-hint" class="hint">At least 8 characters, with a letter and a number.</small>
       <div class="strength" aria-hidden="true"><span></span></div>
     </div>
-    <div class="field"><label for="confirm_password">{{ _("Repeat password") }}</label>
+    <div class="field"><label for="confirm_password">Repeat password</label>
       <input id="confirm_password" type="password" name="confirm_password" required maxlength="128"
              autocomplete="new-password" data-match="password"></div>
 
-    <div class="field"><label for="date_of_birth">{{ _("Date of birth") }}</label>
+    <div class="field"><label for="date_of_birth">Date of birth</label>
       <input id="date_of_birth" type="date" name="date_of_birth" value="{{ form.get('date_of_birth', '') }}" required
              max="{{ max_dob }}" min="{{ today.year - 120 }}-01-01" autocomplete="bday"></div>
-    <div class="field"><label for="gender">{{ _("Gender") }}</label>
+    <div class="field"><label for="gender">Gender</label>
       <select id="gender" name="gender" required aria-describedby="gender-hint">
-        <option value="">{{ _("Choose…") }}</option>
+        <option value="">Choose…</option>
         {% for g_ in genders %}
           <option value="{{ g_ }}" {% if form.get('gender') == g_ %}selected{% endif %}>{{ g_|capitalize }}</option>
         {% endfor %}
       </select>
-      <small id="gender-hint" class="hint">{{ _('Some tests have different ranges for men and women. "Other" uses the combined range.') }}</small></div>
+      <small id="gender-hint" class="hint">Some tests have different ranges for men and women. "Other" uses the combined range.</small></div>
 
-    <div class="field"><label for="height_cm">{{ _("Height") }} <span class="optional">{{ _("cm, optional") }}</span></label>
+    <div class="field"><label for="height_cm">Height <span class="optional">cm, optional</span></label>
       <input id="height_cm" type="number" step="0.1" min="100" max="250" inputmode="decimal" name="height_cm" value="{{ form.get('height_cm', '') }}"></div>
-    <div class="field"><label for="weight_kg">{{ _("Weight") }} <span class="optional">{{ _("kg, optional") }}</span></label>
+    <div class="field"><label for="weight_kg">Weight <span class="optional">kg, optional</span></label>
       <input id="weight_kg" type="number" step="0.1" min="25" max="350" inputmode="decimal" name="weight_kg" value="{{ form.get('weight_kg', '') }}"></div>
 
-    <div class="field"><label for="activity_level">{{ _("Activity level") }}</label>
+    <div class="field"><label for="activity_level">Activity level</label>
       <select id="activity_level" name="activity_level">
         {% for a in activity_levels %}
           <option value="{{ a }}" {% if form.get('activity_level', 'Sedentary') == a %}selected{% endif %}>{{ a }}</option>
@@ -59,15 +59,15 @@
 
     <div class="field full">
       <label class="check"><input type="checkbox" name="consent" value="yes" {% if form.get('consent') == 'yes' %}checked{% endif %} required>
-        I have read the <a href="{{ url_for('privacy_notice') }}" target="_blank" rel="noopener">{{ _("privacy notice") }}</a> and agree to it.</label>
+        I have read the <a href="{{ url_for('privacy_notice') }}" target="_blank" rel="noopener">privacy notice</a> and agree to it.</label>
     </div>
     <div class="field full">
-      <button type="submit" class="btn primary block">{{ _("Create account") }}</button>
+      <button type="submit" class="btn primary block">Create account</button>
     </div>
   </form>
 
   <div class="auth-links">
-    <span>{{ _("Already have an account?") }} <a href="{{ url_for('login') }}">{{ _("Log in") }}</a></span>
+    <span>Already have an account? <a href="{{ url_for('login') }}">Log in</a></span>
   </div>
 </section>
 {% endblock %}

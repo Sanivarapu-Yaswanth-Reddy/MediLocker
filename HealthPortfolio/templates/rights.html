@@ -4,14 +4,14 @@
 <div class="page-head">
   <div>
     <p class="crumbs"><a href="{{ url_for('profile') }}">Profile</a> / Your data rights</p>
-    <h1>{{ _("Your data rights") }}</h1>
+    <h1>Your data rights</h1>
     <p class="muted">What you agreed to, and how to get a copy of your data, correct it, delete it, choose a nominee, or complain.
-      See the <a href="{{ url_for('privacy_notice') }}">{{ _("privacy notice") }}</a>.</p>
+      See the <a href="{{ url_for('privacy_notice') }}">privacy notice</a>.</p>
   </div>
 </div>
 
 <section class="panel" id="consent">
-  <h2>{{ _("What you agreed to") }}</h2>
+  <h2>What you agreed to</h2>
   <table class="data compact">
     <tbody>
     {% for key, text in P.PURPOSES.items() %}
@@ -21,21 +21,21 @@
   </table>
   {% if errors.locker %}<p class="form-error" role="alert">{{ errors.locker }}</p>{% endif %}
   {% if user.locker_enabled %}
-  <h3>{{ _("Switch MediLocker off") }}</h3>
+  <h3>Switch MediLocker off</h3>
   <p class="small">Hospitals will no longer find your number, requests waiting for you are cancelled, and any open access ends now.
     Emergency access is not possible either. Your own health record stays as it is.</p>
   <form method="post" class="row" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="locker_off">
-    <label class="sr-only" for="lo-pw">{{ _("Password") }}</label>
+    <label class="sr-only" for="lo-pw">Password</label>
     <input id="lo-pw" type="password" name="current_password" placeholder="Your password" autocomplete="current-password" maxlength="128">
-    <button type="submit" class="btn danger">{{ _("Switch MediLocker off") }}</button>
+    <button type="submit" class="btn danger">Switch MediLocker off</button>
   </form>
   {% else %}
   <p class="notice warning"><b>MediLocker is off.</b> Hospitals can't find your number.</p>
   <form method="post" class="stack" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="locker_on">
     <label class="check"><input type="checkbox" name="consent" value="yes"> I agree that hospitals I approve can open the parts of my record I approve.</label>
-    <button type="submit" class="btn primary">{{ _("Switch MediLocker on") }}</button>
+    <button type="submit" class="btn primary">Switch MediLocker on</button>
   </form>
   {% endif %}
   {% if consents %}
@@ -46,7 +46,7 @@
 </section>
 
 <section class="panel" id="copy">
-  <h2>{{ _("Get a copy, correct, delete") }}</h2>
+  <h2>Get a copy, correct, delete</h2>
   <ul class="link-list">
     <li><a href="{{ url_for('export_everything') }}">Download everything (JSON)</a>: your account, results, record, MediLocker requests,
       access log, hospital records, consents and grievances, in one file.</li>
@@ -60,39 +60,39 @@
 </section>
 
 <section class="panel" id="nominee">
-  <h2>{{ _("Nominee") }}</h2>
+  <h2>Nominee</h2>
   <p class="small">Someone who can use these rights for you if you die or become unable to act. Choose one of your guardians
     (add guardians on the <a href="{{ url_for('ml.locker') }}#guardians">MediLocker page</a>).</p>
   {% if errors.nominee %}<p class="form-error" role="alert">{{ errors.nominee }}</p>{% endif %}
   {% if guardians %}
   <form method="post" class="row" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="nominee">
-    <label class="sr-only" for="nominee-sel">{{ _("Nominee") }}</label>
+    <label class="sr-only" for="nominee-sel">Nominee</label>
     <select id="nominee-sel" name="link_id">
-      <option value="">{{ _("No nominee") }}</option>
+      <option value="">No nominee</option>
       {% for gd in guardians %}<option value="{{ gd.link_id }}" {% if gd.link_id == user.nominee_link_id %}selected{% endif %}>{{ gd.name }} ({{ gd.relationship }})</option>{% endfor %}
     </select>
-    <button type="submit" class="btn">{{ _("Save") }}</button>
+    <button type="submit" class="btn">Save</button>
   </form>
   {% else %}<p class="muted">You have no guardians yet.</p>{% endif %}
 </section>
 
 <section class="panel" id="grievances">
-  <h2>{{ _("Complain (grievance)") }}</h2>
+  <h2>Complain (grievance)</h2>
   <p class="small">Our grievance officer answers within {{ P.GRIEVANCE_REPLY_DAYS }} days{% if contact_email %} (also by email:
     <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>){% endif %}. If you are not satisfied with the answer, you can complain
     to the Data Protection Board of India.</p>
   {% if errors.grievance %}<p class="form-error" role="alert">{{ errors.grievance }}</p>{% endif %}
   <form method="post" class="stack" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="grievance">
-    <div class="field"><label for="g-cat">{{ _("What is it about?") }}</label>
+    <div class="field"><label for="g-cat">What is it about?</label>
       <select id="g-cat" name="category">{% for k, v in P.GRIEVANCE_CATEGORIES.items() %}<option value="{{ k }}" {% if form.get('category') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
-    <div class="field"><label for="g-text">{{ _("Describe the problem") }}</label>
+    <div class="field"><label for="g-text">Describe the problem</label>
       <textarea id="g-text" name="text" rows="4" maxlength="{{ P.GRIEVANCE_MAX }}">{{ form.get('text', '') if errors.grievance else '' }}</textarea></div>
-    <button type="submit" class="btn">{{ _("Send") }}</button>
+    <button type="submit" class="btn">Send</button>
   </form>
   {% if grievances %}
-  <h3>{{ _("Your grievances") }}</h3>
+  <h3>Your grievances</h3>
   <ul class="grievance-list">
     {% for gr in grievances %}
     <li><b class="mono">{{ gr.ref }}</b> · {{ P.GRIEVANCE_CATEGORIES.get(gr.category, gr.category) }} · {{ gr.created_at|nice_date }} ·

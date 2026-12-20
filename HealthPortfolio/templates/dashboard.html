@@ -7,7 +7,7 @@
 <div class="page-head">
   <div>
     <p class="eyebrow">{{ today|nice_date }}</p>
-    <h1>{{ _(greeting) }}, {{ user.name.split(' ')[0] }}</h1>
+    <h1>{{ greeting }}, {{ user.name.split(' ')[0] }}</h1>
   </div>
 </div>
 
@@ -24,28 +24,28 @@
     <circle class="ring-track" cx="50" cy="50" r="42"/>
     <circle class="ring-value{{ ' some-off' if ring.off }}" cx="50" cy="50" r="42" stroke-dasharray="{{ ring.dash }} {{ ring.length }}" transform="rotate(-90 50 50)"/>
     <text class="ring-text" x="50" y="51" text-anchor="middle">{{ ring.pct }}%</text>
-    <text class="ring-sub" x="50" y="67" text-anchor="middle">{{ _('in range') }}</text>
+    <text class="ring-sub" x="50" y="67" text-anchor="middle">in range</text>
   </svg>
   <div>
     {% if ring.off %}
-      <h2>{{ (_('{n} results need a look') if ring.off != 1 else _('1 result needs a look')).format(n=ring.off) }}</h2>
-      <p>{% if borderline %}{{ _('{a} of your {t} latest results are in range, {b} borderline.').format(a=ring.in_range, t=tests_tracked, b=borderline) }}
-        {%- else %}{{ _('{a} of your {t} latest results are in range.').format(a=ring.in_range, t=tests_tracked) }}{% endif %}
-        {{ _('The ones to look at are just below.') }}</p>
+      <h2>{{ (('{n} results need a look') if ring.off != 1 else ('1 result needs a look')).format(n=ring.off) }}</h2>
+      <p>{% if borderline %}{{ ('{a} of your {t} latest results are in range, {b} borderline.').format(a=ring.in_range, t=tests_tracked, b=borderline) }}
+        {%- else %}{{ ('{a} of your {t} latest results are in range.').format(a=ring.in_range, t=tests_tracked) }}{% endif %}
+        The ones to look at are just below.</p>
     {% else %}
-      <h2>{{ _('All {t} latest results are in range').format(t=tests_tracked) }}</h2>
-      <p>{{ _('Nothing needs your attention. Keep adding new reports as you get them.') }}</p>
+      <h2>{{ ('All {t} latest results are in range').format(t=tests_tracked) }}</h2>
+      <p>Nothing needs your attention. Keep adding new reports as you get them.</p>
     {% endif %}
-    {% if last_result %}<p class="small">{{ (_('Newest result: {ago} · {n} results saved') if total_records != 1 else _('Newest result: {ago} · 1 result saved')).format(ago=_(last_result|ago), n=total_records) }}</p>{% endif %}
+    {% if last_result %}<p class="small">{{ (('Newest result: {ago} · {n} results saved') if total_records != 1 else ('Newest result: {ago} · 1 result saved')).format(ago=(last_result|ago), n=total_records) }}</p>{% endif %}
   </div>
 </section>
 {% endif %}
 
 <nav class="quick" aria-label="Add">
-  <a class="primary" href="{{ url_for('lab_report') }}">{{ icon('plus') }}<span>{{ _('Add lab report') }}<br><small>{{ _('All tests from one report') }}</small></span></a>
-  <a href="{{ url_for('import_report') }}">{{ icon('upload') }}<span>{{ _('Read a report') }}<br><small>{{ _('From a PDF or FHIR file') }}</small></span></a>
-  <a href="{{ url_for('health_data') }}#add">{{ icon('results') }}<span>{{ _('Add one result') }}<br><small>{{ _('Like blood pressure 120/80') }}</small></span></a>
-  <a href="{{ url_for('lifestyle_page') }}#add">{{ icon('lifestyle') }}<span>{{ _('Log today') }}<br><small>{{ _('Sleep, steps, weight') }}</small></span></a>
+  <a class="primary" href="{{ url_for('lab_report') }}">{{ icon('plus') }}<span>Add lab report<br><small>All tests from one report</small></span></a>
+  <a href="{{ url_for('import_report') }}">{{ icon('upload') }}<span>Read a report<br><small>From a PDF or FHIR file</small></span></a>
+  <a href="{{ url_for('health_data') }}#add">{{ icon('results') }}<span>Add one result<br><small>Like blood pressure 120/80</small></span></a>
+  <a href="{{ url_for('lifestyle_page') }}#add">{{ icon('lifestyle') }}<span>Log today<br><small>Sleep, steps, weight</small></span></a>
 </nav>
 
 {% if not tests_tracked %}
@@ -64,8 +64,8 @@
 <div class="two-col">
   <section class="panel">
     <div class="panel-head">
-      <h2>{{ _('Needs attention') }}</h2>
-      {% if attention %}<a href="{{ url_for('guidance_page') }}">{{ _('Guidance') }} →</a>{% endif %}
+      <h2>Needs attention</h2>
+      {% if attention %}<a href="{{ url_for('guidance_page') }}">Guidance →</a>{% endif %}
     </div>
     {% if attention %}
       <ul class="up-next">
@@ -90,8 +90,8 @@
 
   <section class="panel">
     <div class="panel-head">
-      <h2>{{ _('Coming up') }}</h2>
-      <a href="{{ url_for('checkups_page') }}">{{ _('Check-ups') }} →</a>
+      <h2>Coming up</h2>
+      <a href="{{ url_for('checkups_page') }}">Check-ups →</a>
     </div>
     {% if due %}
       <ul class="up-next">
@@ -112,9 +112,9 @@
 
 {% if today_doses %}
 <section class="panel" id="doses">
-  <div class="panel-head"><h2>{{ _("Today's medicines") }}</h2>
+  <div class="panel-head"><h2>Today's medicines</h2>
     {% if dose_adherence[1] %}<span class="small muted">Last 7 days: {{ dose_adherence[0] }} of {{ dose_adherence[1] }} doses ticked</span>{% endif %}
-    <a href="{{ url_for('phone.medicine_chart') }}">{{ _('Medicine chart') }} →</a></div>
+    <a href="{{ url_for('phone.medicine_chart') }}">Medicine chart →</a></div>
   <ul class="dose-list">{% for d in today_doses %}
     <li><form method="post" action="{{ url_for('phone.mark_dose') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="id" value="{{ d.med.medication_id }}"><input type="hidden" name="slot" value="{{ d.slot }}">
@@ -127,7 +127,7 @@
 <div class="two-col">
   <section class="panel">
     <div class="panel-head">
-      <h2>{{ _('Lifestyle') }} · last 7 days</h2>
+      <h2>Lifestyle · last 7 days</h2>
       <a href="{{ url_for('lifestyle_page') }}">Open →</a>
     </div>
     {% if week %}
@@ -179,8 +179,8 @@
 {% if by_category %}
 <section class="panel">
   <div class="panel-head">
-    <h2>{{ _('Your latest result for each test') }}</h2>
-    <a href="{{ url_for('health_data') }}">{{ _('All results') }} →</a>
+    <h2>Your latest result for each test</h2>
+    <a href="{{ url_for('health_data') }}">All results →</a>
   </div>
   <div class="table-wrap">
     <table class="data">

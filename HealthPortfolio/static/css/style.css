@@ -763,9 +763,6 @@ body.auth {
 .grievance-reply { background: var(--surface-2); padding: 9px 12px; border-radius: var(--radius-sm); }
 .leaflet h1 { font-size: 1.75rem; }
 .print-only { display: none; }
-.lang-switch { display: inline-flex; gap: 2px; padding: 3px; margin-top: 10px; border-radius: 10px; background: var(--fill); }
-.lang-switch .btn { min-height: 30px; padding: 4px 12px; color: var(--muted); background: transparent; border-radius: 8px; font-weight: 500; }
-.lang-switch [aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); font-weight: 600; }
 
 /* ---------------------------------------------------------------- 19. hospital portal: same system, a navy frame so staff screens never look like a patient's own */
 body.staff { --staff: #0b1f33; }
