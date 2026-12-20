@@ -428,7 +428,8 @@ for lang, use, ext in (("Python (Flask)", "the program: pages, rules, security",
     bp = doc.add_paragraph(style="List Bullet")
     bp.paragraph_format.space_after = Pt(2)
     runs(bp, f"**{lang}**: {use} (about {round(_lines(ext), -1):,} lines)")
-P("Only the automatic test scripts are kept in the project folder and not printed here.")
+P("Only the automatic test scripts are kept in the project folder and not printed here. The whole project, "
+  "including the tests, is on GitHub: **https://github.com/Sanivarapu-Yaswanth-Reddy/MediLocker**")
 P("The files are grouped by what they do, and numbered the same way as in the index. Each file is listed by one word "
   "for what it does (for example, 2.1 Calculations); the line under it gives the file name, a one-line "
   "description and its number of lines. Every line of code is numbered so that it can be referred to during the viva.")

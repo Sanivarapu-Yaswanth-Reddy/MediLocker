@@ -33,6 +33,7 @@ YEAR = "2026-27"
 TITLE = "MEDILOCKER: A PERSONAL HEALTH RECORD AND MEDICAL LOCKER"
 STUDENTS = [("S. Yaswanth Reddy", "27"), ("V. Chandrahas Varma", "32")]
 CLASS_SECTION = "XII - B"
+GITHUB = "https://github.com/Sanivarapu-Yaswanth-Reddy/MediLocker"
 
 doc = Document()
 
@@ -400,6 +401,7 @@ P("The application is built with **Python** (Flask), **MySQL**, and **HTML, CSS 
   "connectivity on a real-world problem, and adds password hashing, encryption and consent so that sensitive health "
   "data is handled responsibly. A free demonstration version runs online, and the app can be installed on a phone "
   "like an ordinary app.")
+P("**Source code:** " + GITHUB)
 
 # ================================================================== 6. introduction
 H1("Introduction")
@@ -1068,6 +1070,7 @@ bullets([
 # ================================================================== 16. bibliography
 H1("Bibliography / References")
 numbered([
+    "MediLocker source code and README \u2013 " + GITHUB,
     "CBSE Class XII Computer Science (083) Syllabus, " + YEAR + ".",
     "Sumita Arora – Computer Science with Python, Class XII, Dhanpat Rai & Co.",
     "Python documentation – https://docs.python.org/3/",

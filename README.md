@@ -8,6 +8,8 @@ MediLocker keeps a person's whole health history in one safe place and lets doct
 and gives every person a 12-digit MediLocker number that a hospital can use to ask for access to chosen parts
 of the record for a limited time.
 
+**Source code:** https://github.com/Sanivarapu-Yaswanth-Reddy/MediLocker
+
 **Live demo:** https://yaswanthreddysanivarapu.pythonanywhere.com (fictional data only; please don't enter real
 health information).
 
