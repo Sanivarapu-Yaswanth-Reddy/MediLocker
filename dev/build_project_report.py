@@ -1048,8 +1048,8 @@ P("We set out to replace a folder of papers, and for a person or a family Health
   "value keeps staying off. Family members can look out for each other, and a doctor can read the whole history from "
   "a single link.")
 P("The project taught us more than syntax. Joining tables, handling files and catching exceptions made sense once "
-  "there was a real problem behind them. Testing surprised us most: some of our worst mistakes, such as reading "
-  "\u201c5,4\u201d as 54, were in code that looked perfectly fine. The hardest decision was removing the hospital side "
+  "there was a real problem behind them. Testing surprised us most: some of our worst mistakes were in code that "
+  "looked perfectly fine. The hardest decision was removing the hospital side "
   "after building it. The app is better without it, and we learnt that finishing a project also means choosing what "
   "to leave out.")
 P("Above all, we learnt to treat other people\u2019s health information with care. That is why passwords are hashed, "

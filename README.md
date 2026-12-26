@@ -8,7 +8,7 @@ results, medicines, allergies, doctor visits and documents in one place, explain
 family members and doctors see the record only when the person agrees.
 
 **Live demo:** https://yaswanthreddysanivarapu.pythonanywhere.com (fictional data only; please don't enter real
-health information). The demo site may be a version behind the code here.
+health information).
 
 ## Documents
 
