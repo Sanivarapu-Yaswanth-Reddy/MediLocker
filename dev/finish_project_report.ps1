@@ -13,6 +13,9 @@ try {
         $toc.Range.ParagraphFormat.SpaceAfter = $TocAfter
         $toc.Range.ParagraphFormat.LineSpacingRule = 0   # single
         $toc.Range.Font.Size = $TocSize
+        foreach ($p in $toc.Range.Paragraphs) {              # the chapters stand out from their sections
+            $p.Range.Font.Bold = [int]($p.LeftIndent -lt 5)
+        }
     }
     $doc.Repaginate()
     foreach ($toc in $doc.TablesOfContents) { $toc.UpdatePageNumbers() }

@@ -34,3 +34,7 @@ dev/patch_e2e_links.py
 dev/patch_family_links.py
 dev/patch_report_merge.py
 dev/patch_code_*.py
+
+# ---- personal copies of the report, for submission
+Health_Portfolio_Project_Yaswanth.pdf
+Health_Portfolio_Project_Chandrahas.pdf

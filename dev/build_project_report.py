@@ -3,7 +3,9 @@
 Follows the layout of a typical school investigatory project: title page, certificate,
 acknowledgement, index, the chapters, and the complete source code (dev/code_listing.py) at the end.
 
-    python dev/build_project_report.py <screenshots folder> <diagrams folder> <output .docx>
+    python dev/build_project_report.py <screenshots folder> <diagrams folder> <output .docx> [roll number]
+
+With a roll number the cover, certificate and acknowledgement are that student's own; without one they are joint.
 
 Then dev/finish_project_report.ps1 opens it in Word, fills in the index and saves the PDF.
 """
@@ -31,8 +33,13 @@ FONT = "Arial"
 YEAR = "2026-27"
 TITLE = "HEALTH PORTFOLIO: A PERSONAL HEALTH RECORD FOR FAMILIES AND DOCTORS"
 STUDENTS = [("S. Yaswanth Reddy", "27"), ("V. Chandrahas Varma", "32")]
+OWNER = next((x for x in STUDENTS if x[1] == sys.argv[4]), None) if len(sys.argv) > 4 else None
+assert len(sys.argv) < 5 or OWNER, "no student has that roll number"
+SHOWN = [OWNER] if OWNER else STUDENTS                       # whose copy this is
+PARTNER = next((x for x in STUDENTS if x != OWNER), None)
+TEACHER, PRINCIPAL = "Shiva Prasad", "Nandita Sunkara"
 CLASS_SECTION = "XII - B"
-GITHUB = "https://github.com/Sanivarapu-Yaswanth-Reddy/MediLocker"
+GITHUB = "https://github.com/Sanivarapu-Yaswanth-Reddy/HealthPortfolioApp_"
 
 doc = Document()
 
@@ -301,9 +308,9 @@ p.paragraph_format.space_after = Pt(2)
 t = doc.add_table(rows=3, cols=2)
 t.style = "Table Grid"
 t.alignment = WD_TABLE_ALIGNMENT.CENTER
-for i, (lab, values) in enumerate((("NAMES OF THE STUDENTS", [n for n, _ in STUDENTS]),
+for i, (lab, values) in enumerate((("NAME OF THE STUDENT" if OWNER else "NAMES OF THE STUDENTS", [n for n, _ in SHOWN]),
                                    ("CLASS / SECTION", [CLASS_SECTION]),
-                                   ("ROLL NO.", [r for _, r in STUDENTS]))):
+                                   ("ROLL NO.", [r for _, r in SHOWN]))):
     left, right = t.rows[i].cells
     left.text = right.text = ""
     r = left.paragraphs[0].add_run(lab)
@@ -317,17 +324,21 @@ for i, (lab, values) in enumerate((("NAMES OF THE STUDENTS", [n for n, _ in STUD
 
 # ================================================================== 2. certificate (one joint certificate, both students equal)
 for _ in range(1):
-    (n1, r1), (n2, r2) = STUDENTS
     p = doc.add_paragraph()
     p.add_run().add_break(WD_BREAK.PAGE)
     gap(4)
     P("**CERTIFICATE**", "center", size=15).runs[0].underline = True
     gap(2)
-    p = P(f"This is to certify that **{n1}** (Roll\u00a0Number\u00a0**{r1}**) and **{n2}** (Roll\u00a0Number\u00a0**{r2}**) of Class "
-          "**XII**, Section **B**, have jointly designed, developed and documented the computer science investigatory "
-          "project titled **\u201cHealth Portfolio: A Personal Health Record for Families and Doctors\u201d** as equal partners, "
-          "under the AISSCE practical course prescribed by the CBSE, in this school during the academic year "
-          + YEAR + ".")
+    who = lambda x: f"**{x[0]}** (Roll\u00a0Number\u00a0**{x[1]}**)"   # noqa: E731
+    rest = ("the computer science investigatory project titled **\u201cHealth Portfolio: A Personal Health Record for "
+            "Families and Doctors\u201d** as equal partners, under the AISSCE practical course prescribed by the CBSE, "
+            "in this school during the academic year " + YEAR + ".")
+    if OWNER:
+        p = P(f"This is to certify that {who(OWNER)} of Class **XII**, Section **B**, has designed, developed and "
+              f"documented, jointly with {who(PARTNER)} of the same class, " + rest)
+    else:
+        p = P(f"This is to certify that {who(STUDENTS[0])} and {who(STUDENTS[1])} of Class **XII**, Section **B**, have "
+              "jointly designed, developed and documented " + rest)
     p.paragraph_format.line_spacing = 2.0
     gap(4)
     t = doc.add_table(rows=2, cols=2)
@@ -343,6 +354,12 @@ for _ in range(1):
         para.alignment = WD_ALIGN_PARAGRAPH.LEFT if j == 0 else WD_ALIGN_PARAGRAPH.RIGHT
         rr = para.add_run(lab)
         rr.bold = True
+        name = {"Signature of the Teacher": TEACHER, "Signature of the Principal": PRINCIPAL}.get(lab)
+        if name:
+            para.paragraph_format.space_after = Pt(2)
+            para2 = c.add_paragraph()
+            para2.alignment = para.alignment
+            para2.add_run(name).bold = True
         t.rows[i].height = Cm(3.2)
 
 # ================================================================== 3. acknowledgement
@@ -351,22 +368,35 @@ p.add_run().add_break(WD_BREAK.PAGE)
 gap(4)
 P("**ACKNOWLEDGEMENT**", "center", size=15)
 gap(1)
-for text in (
-    "We would like to express our sincere gratitude to our teacher, ________________, PGT Computer Science, "
-    "and to our principal, ________________, for giving us the opportunity to work on this project, "
-    "\u201cHealth Portfolio: A Personal Health Record for Families and Doctors\u201d. Working on it taught us a great deal about "
-    "programming, databases, web design and the privacy of health information, and we are truly thankful to them.",
+work = "**\u201cHealth Portfolio: A Personal Health Record for Families and Doctors\u201d**"
+thanks = [
+    f"We would like to express our sincere gratitude to our teacher, **{TEACHER}**, PGT Computer Science, "
+    f"and to our principal, **{PRINCIPAL}**, for giving us the opportunity to work on this project, {work}. "
+    "Working on it taught us a great deal about programming, databases, web design and the privacy of health "
+    "information, and we are truly thankful to them.",
     "We would also like to thank our parents and friends, who supported and encouraged us, helped us test the "
     "application and helped us finish this project within the limited time frame.",
-):
+]
+if OWNER:
+    thanks = [
+        f"I would like to express my sincere gratitude to my teacher, **{TEACHER}**, PGT Computer Science, "
+        f"and to our principal, **{PRINCIPAL}**, for giving me the opportunity to work on this project, {work}. "
+        "Working on it taught me a great deal about programming, databases, web design and the privacy of health "
+        "information, and I am truly thankful to them.",
+        f"This project was a shared effort. I thank **{PARTNER[0]}**, with whom I planned, built and tested it as an equal "
+        "partner. In the chapters that follow, \u201cwe\u201d means the two of us.",
+        "I would also like to thank my parents and friends, who supported and encouraged me, helped us test the "
+        "application and helped us finish this project within the limited time frame.",
+    ]
+for text in thanks:
     p = P(text, "left", italic=True)
     p.paragraph_format.first_line_indent = Cm(1.2)
     p.paragraph_format.line_spacing = 1.8
 gap(2)
-for lab, value in (("Names of the Students", ", ".join(n for n, _ in STUDENTS)),
+for lab, value in (("Name of the Student" if OWNER else "Names of the Students", ", ".join(f"**{n}**" for n, _ in SHOWN)),
                    ("Class / Section", CLASS_SECTION),
-                   ("Roll Numbers", ", ".join(r for _, r in STUDENTS)),
-                   ("Signatures", "")):
+                   ("Roll Number" if OWNER else "Roll Numbers", ", ".join(r for _, r in SHOWN)),
+                   ("Signature" if OWNER else "Signatures", "")):
     p = P(f"**{lab}**\t:  {value}", "left")
     p.paragraph_format.tab_stops.add_tab_stop(Cm(5))
     p.paragraph_format.space_after = Pt(14)

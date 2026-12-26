@@ -81,6 +81,6 @@ and run `sql/03_upgrade_v6.sql`; it deletes the old hospital tables. `config.py`
 ## About the name
 
 An earlier version was called MediLocker and had a hospital side. It was removed in version 6 to keep the app simple;
-the report explains why. This repository kept its address.
+the report explains why.
 
 This is a school project. It gives general health information, not medical advice.

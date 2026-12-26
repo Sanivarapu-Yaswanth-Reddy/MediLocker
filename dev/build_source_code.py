@@ -177,7 +177,7 @@ p.add_run().add_break(WD_BREAK.PAGE)
 P("ABOUT THIS CODE", "left", size=16, color=RED).runs[0].bold = True
 for text in CL.about(n_files, n_lines):
     P(text)
-P("The same code is on GitHub: https://github.com/Sanivarapu-Yaswanth-Reddy/MediLocker", "left")
+P("The same code is on GitHub: https://github.com/Sanivarapu-Yaswanth-Reddy/HealthPortfolioApp_", "left")
 P("INDEX", "left", size=16, color=RED).runs[0].bold = True
 CL.print_index(doc, add_field, tree)
 

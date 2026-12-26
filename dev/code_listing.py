@@ -254,14 +254,18 @@ def _el(tag, **attrs):
 
 
 def add_styles(doc):
-    lang = _style(doc, "Code Language", "Arial", 13, BLUE, True, 14, 4)
-    _before_spacing(lang, _el("shd", val="clear", color="auto", fill="EEF4FB"))
-    for name, font, size, color, line in (("Code File", "Consolas", 9, INK, "7A7A80"),
-                                          ("Code Feature", "Arial", 8, BLUE, "B9C9DC")):
-        st = _style(doc, name, font, size, color, True, 10 if name == "Code File" else 8, 2)
+    # three divisions, each quieter than the one above: a tint with a slim bar at the left edge
+    for name, font, size, color, before, after, bar, width, fill, pad in (
+            ("Code Language", "Arial", 15, BLUE, 20, 6, "1F6FC1", "36", "E4EEF9", "5"),
+            ("Code File", "Consolas", 9.5, INK, 13, 4, "0B736B", "24", "EEF5F4", "3"),
+            ("Code Feature", "Arial", 8, BLUE, 9, 3, "8DB4DF", "18", "F5F8FC", "2")):
+        st = _style(doc, name, font, size, color, True, before, after, 0.3)
         b = _el("pBdr")
-        b.append(_el("top", val="single", sz="4", space="1", color=line))
+        b.append(_el("top", val="single", sz="4", space=pad, color=fill))       # the tint's own colour: only padding
+        b.append(_el("left", val="single", sz=width, space="6", color=bar))
+        b.append(_el("bottom", val="single", sz="4", space=pad, color=fill))
         _before_spacing(st, b)
+        _before_spacing(st, _el("shd", val="clear", color="auto", fill=fill))
     c = _style(doc, "Code", "Consolas", CODE_SIZE, INK, keep=False)
     c.paragraph_format.widow_control = False
     for name, size, color, bold, before, ind, keep in (
