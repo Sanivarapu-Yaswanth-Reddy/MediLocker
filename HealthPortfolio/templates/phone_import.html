@@ -29,15 +29,13 @@
 <section class="panel">
   <form method="post" enctype="multipart/form-data" class="stack" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="field"><label for="file">Export file <span class="optional">zip, xml or csv, up to {{ max_mb }} MB</span></label>
-      <input id="file" type="file" name="file" accept=".zip,.xml,.csv,application/zip,text/xml,text/csv"></div>
+    <div class="field"><label for="file">Export file <span class="optional">zip or xml, up to {{ max_mb }} MB</span></label>
+      <input id="file" type="file" name="file" accept=".zip,.xml,application/zip,text/xml"></div>
     <button type="submit" class="btn primary">Read the file</button>
   </form>
   <h3>Where to get the file</h3>
   <ul class="small">
     <li><b>iPhone:</b> Health app → your picture → <i>Export All Health Data</i> → share the <code>export.zip</code> to this computer.</li>
-    <li><b>Any other app or a spreadsheet:</b> a CSV with a <code>date</code> column (2026-12-01) and any of <code>steps</code>, <code>weight_kg</code>,
-      <code>sleep_hours</code>, <code>systolic</code>, <code>diastolic</code>, <code>resting_heart_rate</code>.</li>
   </ul>
 </section>
 {% endif %}

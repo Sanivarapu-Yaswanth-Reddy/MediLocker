@@ -9,7 +9,7 @@ that understands the same %s placeholders.
     fresh = sqlite_demo.install("/path/to/demo.db")   # before importing app
     from app import app
     if fresh:
-        sqlite_demo.seed()                             # the demo users and the demo hospital
+        sqlite_demo.seed()                             # the demo users
 """
 import os
 import re
@@ -86,7 +86,7 @@ CREATE TABLE users (user_id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT
   smoking_status TEXT CHECK (smoking_status IN ('NEVER','FORMER','CURRENT')),
   blood_group TEXT CHECK (blood_group IN ('A+','A-','B+','B-','AB+','AB-','O+','O-')),
   email TEXT, email_verified INTEGER NOT NULL DEFAULT 0, reminders_enabled INTEGER NOT NULL DEFAULT 0,
-  email_link_sent_at TEXT, last_reminder_at TEXT, locker_id TEXT UNIQUE, abha_number TEXT, abha_address TEXT, managed_by INTEGER, handover_hash TEXT, handover_expires TEXT, locker_enabled INTEGER NOT NULL DEFAULT 1, nominee_link_id INTEGER,
+  email_link_sent_at TEXT, last_reminder_at TEXT, managed_by INTEGER, handover_hash TEXT, handover_expires TEXT,
   notice_version INTEGER NOT NULL DEFAULT 0, totp_secret TEXT, totp_pending TEXT, totp_last_step INTEGER, backup_hashes TEXT,
   login_code_hash TEXT, login_code_expires TEXT, failed_logins INTEGER NOT NULL DEFAULT 0,
   locked_until TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -109,62 +109,28 @@ CREATE TABLE lifestyle_records (lifestyle_id INTEGER PRIMARY KEY AUTOINCREMENT, 
 CREATE TABLE guidance (guidance_id INTEGER PRIMARY KEY AUTOINCREMENT, test_id INTEGER NOT NULL, status TEXT NOT NULL,
   food_advice TEXT, lifestyle_advice TEXT, doctor_note TEXT, UNIQUE (test_id, status));
 CREATE TABLE conditions (condition_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-  name TEXT NOT NULL, diagnosed_on TEXT, is_active INTEGER NOT NULL DEFAULT 1, notes TEXT, icd10_code TEXT, is_sensitive INTEGER NOT NULL DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+  name TEXT NOT NULL, diagnosed_on TEXT, is_active INTEGER NOT NULL DEFAULT 1, notes TEXT, icd10_code TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE allergies (allergy_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   substance TEXT NOT NULL, substance_key TEXT, reaction TEXT, severity TEXT NOT NULL DEFAULT 'MILD' CHECK (severity IN ('MILD','MODERATE','SEVERE')),
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE (user_id, substance_key));
 CREATE TABLE medications (medication_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   name TEXT NOT NULL, dose TEXT, how_often TEXT, kind TEXT NOT NULL DEFAULT 'MEDICINE' CHECK (kind IN ('MEDICINE','SUPPLEMENT')),
-  reason TEXT, dose_times TEXT, is_sensitive INTEGER NOT NULL DEFAULT 0, start_date TEXT, end_date TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE checkups_done (checkup_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-  check_key TEXT NOT NULL, done_on TEXT NOT NULL, next_due TEXT, notes TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE (user_id, check_key, done_on));
-CREATE TABLE hospitals (hospital_id INTEGER PRIMARY KEY AUTOINCREMENT, hospital_code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-  city TEXT, hfr_id TEXT, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE staff (staff_id INTEGER PRIMARY KEY AUTOINCREMENT, hospital_id INTEGER NOT NULL REFERENCES hospitals(hospital_id),
-  username TEXT NOT NULL COLLATE NOCASE, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('ADMIN','DOCTOR','NURSE','DESK')),
-  registration_no TEXT, hpr_id TEXT, password_hash TEXT NOT NULL, must_change_password INTEGER NOT NULL DEFAULT 1, failed_logins INTEGER NOT NULL DEFAULT 0,
-  locked_until TEXT, totp_secret TEXT, totp_pending TEXT, totp_last_step INTEGER, backup_hashes TEXT,
-  is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE (hospital_id, username));
-CREATE TABLE access_requests (request_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  patient_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, hospital_id INTEGER NOT NULL REFERENCES hospitals(hospital_id),
-  staff_id INTEGER NOT NULL REFERENCES staff(staff_id), purpose TEXT NOT NULL, purpose_note TEXT, scopes TEXT NOT NULL, hours INTEGER NOT NULL,
-  kind TEXT NOT NULL DEFAULT 'REQUEST' CHECK (kind IN ('REQUEST','EMERGENCY')),
-  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','DENIED','REVOKED','BLOCKED')),
-  code_hash TEXT, code_tries INTEGER NOT NULL DEFAULT 0, decided_by_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
-  decided_via TEXT, reason TEXT, confirmed_by_staff_id INTEGER REFERENCES staff(staff_id), created_at TEXT NOT NULL, decided_at TEXT,
-  expires_at TEXT, reviewed_at TEXT, review_note TEXT);
-CREATE TABLE access_log (log_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  request_id INTEGER NOT NULL REFERENCES access_requests(request_id) ON DELETE CASCADE, staff_id INTEGER NOT NULL REFERENCES staff(staff_id),
-  patient_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, hospital_id INTEGER NOT NULL, section TEXT NOT NULL, at TEXT NOT NULL);
-CREATE TABLE lookup_attempts (attempt_id INTEGER PRIMARY KEY AUTOINCREMENT, staff_id INTEGER NOT NULL REFERENCES staff(staff_id),
-  at TEXT NOT NULL, found INTEGER NOT NULL);
-CREATE TABLE guardian_links (link_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  patient_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-  guardian_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, relationship TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','ACTIVE')), created_at TEXT NOT NULL, UNIQUE (patient_id, guardian_user_id));
-CREATE TABLE visit_records (visit_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  patient_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, hospital_id INTEGER NOT NULL REFERENCES hospitals(hospital_id),
-  staff_id INTEGER NOT NULL REFERENCES staff(staff_id), request_id INTEGER REFERENCES access_requests(request_id) ON DELETE SET NULL,
-  visit_date TEXT NOT NULL, diagnosis TEXT NOT NULL, icd10_code TEXT, treatment TEXT, notes TEXT, follow_up TEXT, seal TEXT NOT NULL, created_at TEXT NOT NULL);
-CREATE TABLE reported_history (entry_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  patient_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, hospital_id INTEGER NOT NULL REFERENCES hospitals(hospital_id),
-  staff_id INTEGER NOT NULL REFERENCES staff(staff_id), request_id INTEGER REFERENCES access_requests(request_id) ON DELETE SET NULL,
-  reporter_type TEXT NOT NULL CHECK (reporter_type IN ('PATIENT','GUARDIAN','OTHER')), reporter_name TEXT NOT NULL, relationship TEXT,
-  category TEXT NOT NULL, text TEXT NOT NULL, verified_by_staff_id INTEGER REFERENCES staff(staff_id), verified_at TEXT, created_at TEXT NOT NULL);
+  reason TEXT, start_date TEXT, end_date TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE family_links (link_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_user INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, to_user INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  from_relation TEXT NOT NULL, to_relation TEXT, status TEXT NOT NULL DEFAULT 'PENDING', created_at TEXT NOT NULL, accepted_at TEXT,
+  UNIQUE (from_user, to_user));
+CREATE TABLE doctor_visits (visit_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  visit_date TEXT NOT NULL, doctor TEXT NOT NULL, reason TEXT, notes TEXT, next_visit TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE consent_records (consent_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-  purpose TEXT NOT NULL CHECK (purpose IN ('ACCOUNT','MEDILOCKER','REMINDERS')), action TEXT NOT NULL CHECK (action IN ('GIVEN','WITHDRAWN')),
+  purpose TEXT NOT NULL CHECK (purpose IN ('ACCOUNT','REMINDERS')), action TEXT NOT NULL CHECK (action IN ('GIVEN','WITHDRAWN')),
   notice_version INTEGER NOT NULL, given_by_user_id INTEGER, at TEXT NOT NULL);
 CREATE TABLE grievances (grievance_id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT NOT NULL UNIQUE,
   user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL, category TEXT NOT NULL, text TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','ANSWERED')), reply TEXT, created_at TEXT NOT NULL, answered_at TEXT);
-CREATE TABLE hospital_terms (acceptance_id INTEGER PRIMARY KEY AUTOINCREMENT, hospital_id INTEGER NOT NULL REFERENCES hospitals(hospital_id),
-  staff_id INTEGER NOT NULL REFERENCES staff(staff_id), terms_version INTEGER NOT NULL, accepted_at TEXT NOT NULL);
 CREATE TABLE rate_events (event_id INTEGER PRIMARY KEY AUTOINCREMENT, bucket TEXT NOT NULL, ip_hash TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE user_devices (device_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, UNIQUE (user_id, token_hash));
-CREATE TABLE access_log_archive (archive_id INTEGER PRIMARY KEY AUTOINCREMENT, subject_hash TEXT NOT NULL, staff_id INTEGER NOT NULL,
-  hospital_id INTEGER NOT NULL, section TEXT NOT NULL, at TEXT NOT NULL, archived_at TEXT NOT NULL);
 CREATE TABLE user_sessions (sid_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, owner_id INTEGER NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE share_links (link_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE, label TEXT, scopes TEXT NOT NULL, pin_hash TEXT, pin_tries INTEGER NOT NULL DEFAULT 0,
@@ -173,12 +139,7 @@ CREATE TABLE share_views (view_id INTEGER PRIMARY KEY AUTOINCREMENT, link_id INT
   at TEXT NOT NULL);
 CREATE TABLE documents (document_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   category TEXT NOT NULL, title TEXT NOT NULL, doc_date TEXT, mime TEXT NOT NULL, size_bytes INTEGER NOT NULL, content BLOB NOT NULL,
-  is_sensitive INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
-CREATE TABLE dose_log (dose_id INTEGER PRIMARY KEY AUTOINCREMENT, medication_id INTEGER NOT NULL REFERENCES medications(medication_id) ON DELETE CASCADE,
-  user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, day TEXT NOT NULL, slot TEXT NOT NULL, taken_at TEXT NOT NULL,
-  UNIQUE (medication_id, day, slot));
-CREATE TABLE result_reuse (reuse_id INTEGER PRIMARY KEY AUTOINCREMENT, request_id INTEGER NOT NULL REFERENCES access_requests(request_id) ON DELETE CASCADE,
-  hospital_id INTEGER NOT NULL, staff_id INTEGER NOT NULL, test_id INTEGER NOT NULL, at TEXT NOT NULL, UNIQUE (request_id, test_id));
+  created_at TEXT NOT NULL);
 """
 
 
@@ -207,6 +168,6 @@ def install(dbfile):
 
 
 def seed():
-    """Add the demo users and the demo hospital (needs the app imported first)."""
+    """Add the demo users (needs the app imported first)."""
     import seed_demo
     seed_demo.main()

@@ -14,9 +14,8 @@ from logic import (add_changes, alert_message, bmi, body_metrics, build_chart, c
                    check_dob, check_password, check_username, classify, fmt_num,
                    hard_limit_error, parse_decimal, parse_int, parse_lifestyle,
                    pick_range, range_text, severity, unit_warning,
-                   band_for, checkup_plan, condition_flags, egfr_ckd_epi_2021, healthy_weight,
-                   heart_risk, is_bp_medicine, lifestyle_metrics_for, lifestyle_pct, lifestyle_state,
-                   risk_level)
+                   band_for, egfr_ckd_epi_2021, healthy_weight, lifestyle_metrics_for, lifestyle_pct,
+                   lifestyle_state, suggested_checkups)
 from datetime import timedelta  # noqa: E402
 
 
@@ -200,10 +199,6 @@ class Charts(unittest.TestCase):
                 self.assertTrue(c["left"] - 1 <= d["x"] <= c["right"] + 1)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Bands(unittest.TestCase):
     def test_glucose_and_hba1c(self):
         self.assertEqual(band_for(5, D(112), "HIGH")[1], "BORDER")
@@ -230,34 +225,6 @@ class Calculations(unittest.TestCase):
         self.assertEqual(egfr_ckd_epi_2021(D("1.0"), 50, "MALE"), 92)
         self.assertIsNone(egfr_ckd_epi_2021(D("1.0"), 50, "OTHER"))
         self.assertGreater(egfr_ckd_epi_2021(D("0.7"), 40, "MALE"), egfr_ckd_epi_2021(D("1.4"), 40, "MALE"))
-
-    def test_heart_risk_matches_published_example(self):
-        # D'Agostino 2008 worked example: woman 61, TC 180, HDL 47, SBP 124 untreated, smoker -> 10.48%
-        self.assertEqual(heart_risk(61, "FEMALE", 180, 47, 124, False, True, False), 10.5)
-
-    def test_heart_risk_rules(self):
-        base = heart_risk(55, "MALE", 200, 45, 130, False, False, False)
-        self.assertGreater(heart_risk(55, "MALE", 200, 45, 130, False, True, False), base)   # smoking
-        self.assertGreater(heart_risk(55, "MALE", 200, 45, 130, True, False, False), base)   # treated BP
-        self.assertGreater(heart_risk(55, "MALE", 200, 45, 130, False, False, True), base)   # diabetes
-        self.assertIsNone(heart_risk(25, "MALE", 200, 45, 130, False, False, False))         # too young
-        self.assertIsNone(heart_risk(55, "OTHER", 200, 45, 130, False, False, False))
-        self.assertEqual([risk_level(x) for x in (9.9, 10, 19.9, 20)], ["low", "intermediate", "intermediate", "high"])
-
-
-class Record(unittest.TestCase):
-    def test_condition_flags(self):
-        self.assertEqual(condition_flags(["Type 2 Diabetes", "High BP", "Hypothyroidism"]),
-                         {"diabetes", "hypertension", "thyroid"})
-        self.assertEqual(condition_flags(["Heart bypass surgery"]), {"heart"})     # "bypass" is not "bp"
-        self.assertEqual(condition_flags(["Sugar"]), {"diabetes"})
-        self.assertEqual(condition_flags(["Prediabetes", "Pre-diabetes"]), set())   # not diabetes
-        self.assertEqual(condition_flags([""]), set())
-
-    def test_bp_medicine(self):
-        self.assertTrue(is_bp_medicine("Amlodipine", None))
-        self.assertTrue(is_bp_medicine("Tab X", "for high blood pressure"))
-        self.assertFalse(is_bp_medicine("Metformin", "Diabetes"))
 
 
 class PersonalTargets(unittest.TestCase):
@@ -287,63 +254,43 @@ class PersonalTargets(unittest.TestCase):
         self.assertIsNotNone(parse_lifestyle({"cigarettes": "2.5"})[1])
 
 
-class Checkups(unittest.TestCase):
-    today = date(2026, 12, 6)
+class SuggestedCheckups(unittest.TestCase):
+    """A check-up is suggested only when a test stays outside the optimal range."""
+    def res(self, tid, *statuses, band=None, cat="Blood Tests"):
+        # newest first, like the app's rows
+        return [{"test_id": tid, "test_name": f"Test {tid}", "unit": "u", "category_name": cat, "status": st,
+                 "band_level": band if st == "HIGH" else None, "val": 100 + i, "test_date": date(2026, 12, 1) - timedelta(days=30 * i),
+                 "low": 70, "high": 99} for i, st in enumerate(statuses)]
 
-    def plan(self, age=30, gender="MALE", tests=None, done=None, flags=(), smoking=None, bmi_value=22):
-        return {i["key"]: i for i in checkup_plan(age, gender, self.today, tests or {}, done or {}, set(flags),
-                                                  smoking, bmi_value, {22: "Vitamin D"})}
+    def test_one_result_off_is_not_enough(self):
+        self.assertEqual(suggested_checkups(self.res(5, "HIGH")), [])
+        self.assertEqual(suggested_checkups(self.res(5, "HIGH", "NORMAL", "HIGH")), [])
 
-    def test_young_adult(self):
-        p = self.plan()
-        self.assertEqual(p["bp"]["every"], "every 3 years")
-        self.assertNotIn("glucose", p)                      # under 35 with a normal BMI
-        self.assertNotIn("breast", p)
-        self.assertEqual(p["bp"]["state"], "missing")
+    def test_consistently_high_or_low(self):
+        s = suggested_checkups(self.res(5, "HIGH", "HIGH", "HIGH", "NORMAL"))
+        self.assertEqual([(x["test_id"], x["direction"], x["count"], x["level"]) for x in s[0]["tests"]], [(5, "high", 3, "out")])
+        self.assertIn("Diabetes", s[0]["advice"])
+        self.assertEqual(s[0]["tests"][0]["since"], date(2026, 12, 1) - timedelta(days=60))
+        low = suggested_checkups(self.res(22, "LOW", "LOW", cat="Vitamins"))[0]["tests"][0]
+        self.assertEqual((low["direction"], low["count"]), ("low", 2))
 
-    def test_women_screening_by_age(self):
-        self.assertIn("cervical", self.plan(30, "FEMALE"))
-        self.assertNotIn("breast", self.plan(30, "FEMALE"))
-        self.assertIn("breast", self.plan(45, "FEMALE"))
-        self.assertIn("bone", self.plan(66, "FEMALE"))
-        self.assertNotIn("cervical", self.plan(70, "FEMALE"))
+    def test_borderline_counts_as_off_optimal(self):
+        s = suggested_checkups(self.res(6, "HIGH", "HIGH", band="BORDER"))
+        self.assertEqual((s[0]["level"], s[0]["tests"][0]["direction"]), ("border", "high"))
 
-    def test_conditions_and_results_shorten_intervals(self):
-        p = self.plan(50, flags={"diabetes"})
-        self.assertEqual(p["glucose"]["every"], "every 3 months")
-        self.assertIn("kidney", p)
-        self.assertIn("flu", p)
-        self.assertEqual(p["eyes"]["every"], "every year")
-        p = self.plan(30, tests={3: (self.today - timedelta(days=40), "HIGH")})
-        self.assertEqual(p["bp"]["state"], "overdue")       # a high reading: repeat within a month
-        p = self.plan(36, bmi_value=26)
-        self.assertEqual(p["glucose"]["every"], "every 3 years")
-        d = self.today - timedelta(days=10)
-        self.assertEqual(self.plan(40, tests={5: (d, "BORDER")})["glucose"]["every"], "every year")    # prediabetes
-        self.assertEqual(self.plan(40, tests={5: (d, "HIGH")})["glucose"]["every"], "every month")     # confirm diabetes
-        self.assertEqual(self.plan(40, tests={3: (d, "BORDER")})["bp"]["every"], "every 6 months")
-        self.assertEqual(self.plan(40, tests={39: (d, "HIGH")})["kidney"]["every"], "every 3 months")  # no conditions needed
+    def test_advice_falls_back_to_the_category(self):
+        s = suggested_checkups(self.res(41, "HIGH", "HIGH", cat="Liver"))
+        self.assertIn("Liver", s[0]["advice"])
 
-    def test_due_states_and_doctor_date(self):
-        p = self.plan(tests={32: (self.today - timedelta(days=100), "NORMAL")})
-        self.assertEqual(p["lipids"]["state"], "ok")
-        p = self.plan(done={"dental": (self.today - timedelta(days=330), None)})
-        self.assertEqual(p["dental"]["state"], "soon")
-        nd = self.today + timedelta(days=3000)
-        p = self.plan(done={"dental": (self.today - timedelta(days=400), nd)})
-        self.assertEqual((p["dental"]["due"], p["dental"]["state"]), (nd, "ok"))
+    def test_outside_the_range_comes_first(self):
+        rows = self.res(6, "HIGH", "HIGH", band="BORDER") + self.res(36, "HIGH", "HIGH", cat="Kidney")
+        self.assertEqual([x["tests"][0]["test_id"] for x in suggested_checkups(rows)], [36, 6])
 
-    def test_retest_and_lung(self):
-        p = self.plan(tests={22: (self.today - timedelta(days=100), "LOW")})
-        self.assertEqual(p["retest-22"]["name"], "Repeat Vitamin D")
-        self.assertEqual(p["retest-22"]["state"], "overdue")
-        self.assertNotIn("lung", self.plan(55, smoking="NEVER"))
-        self.assertIn("lung", self.plan(55, smoking="FORMER"))
+    def test_same_check_up_is_shown_once(self):
+        s = suggested_checkups(self.res(3, "HIGH", "HIGH", cat="Vitals") + self.res(4, "HIGH", "HIGH", band="BORDER", cat="Vitals"))
+        self.assertEqual(len(s), 1)
+        self.assertEqual(([t["test_id"] for t in s[0]["tests"]], s[0]["level"]), ([3, 4], "out"))
 
-    def test_sorted_overdue_first(self):
-        states = [i["state"] for i in checkup_plan(50, "MALE", self.today,
-                                                   {3: (self.today - timedelta(days=500), "NORMAL")},
-                                                   {"dental": (self.today, None)}, set())]
-        order = {"overdue": 0, "missing": 1, "soon": 2, "ok": 3}
-        self.assertEqual(states, sorted(states, key=order.get))
 
+if __name__ == "__main__":
+    unittest.main()

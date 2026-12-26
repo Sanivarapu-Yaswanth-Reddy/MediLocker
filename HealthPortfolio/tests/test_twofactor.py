@@ -54,7 +54,7 @@ class Totp(unittest.TestCase):
         self.assertEqual(len(s), 32)
         self.assertNotEqual(s, T.new_secret())
         uri = T.otpauth_uri(s, "demo_ravi")
-        self.assertTrue(uri.startswith("otpauth://totp/MediLocker%3Ademo_ravi?"))
+        self.assertTrue(uri.startswith("otpauth://totp/Health%20Portfolio%3Ademo_ravi?"))
         self.assertIn("secret=" + s, uri)
         self.assertEqual(T.format_secret("ABCDEFGH"), "ABCD EFGH")
 

@@ -44,9 +44,9 @@ class Privacy(unittest.TestCase):
         self.assertIn("under", P.check_grievance("ACCESS", "x" * (P.GRIEVANCE_MAX + 1)))
 
     def test_latest_consents(self):
-        rows = [{"purpose": "ACCOUNT", "action": "GIVEN"}, {"purpose": "MEDILOCKER", "action": "GIVEN"},
-                {"purpose": "MEDILOCKER", "action": "WITHDRAWN"}]
-        self.assertEqual(P.latest_consents(rows), {"ACCOUNT": True, "MEDILOCKER": False, "REMINDERS": None})
+        rows = [{"purpose": "ACCOUNT", "action": "GIVEN"}, {"purpose": "REMINDERS", "action": "GIVEN"},
+                {"purpose": "REMINDERS", "action": "WITHDRAWN"}]
+        self.assertEqual(P.latest_consents(rows), {"ACCOUNT": True, "REMINDERS": False})
 
     def test_grievance_email(self):
         subject, body = P.grievance_email("G-ABCDEFGH", "ERASURE", "Tara", "Please delete everything.", date(2027, 3, 7))

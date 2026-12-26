@@ -1,12 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Share with a doctor or carer{% endblock %}
+{% block title %}Share with a doctor{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <p class="crumbs"><a href="{{ url_for('ml.locker') }}">MediLocker</a> / Share</p>
-    <h1>Share with a doctor or carer</h1>
-    <p class="muted">Make a read-only link to the parts of your record you choose, for a set time. Anyone with the link (and the PIN, if you set
-      one) can see those parts, so send it only to the person it is for. Private records are never shared this way. You can end a link at any time.</p>
+    <h1>Share with a doctor</h1>
+    <p class="muted">Make a link that opens your <b>doctor's report</b>: your details, allergies, conditions and medicines,
+      results outside the range, every latest result with its trend, the last 30 days of lifestyle and your documents.
+      It is read-only and works for a set time. Anyone with the link (and the PIN, if you set one) can open it, so send it
+      only to your doctor. You can end a link at any time.</p>
   </div>
 </div>
 
@@ -29,18 +30,15 @@
       <div class="field"><label for="days">For</label><select id="days" name="days">{% for k, v in days.items() %}<option value="{{ k }}" {% if k == 7 %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
       <div class="field"><label for="pin">PIN <span class="optional">optional, 4-8 digits</span></label><input id="pin" type="text" name="pin" inputmode="numeric" maxlength="8" autocomplete="off"></div>
     </div>
-    <fieldset class="field"><legend>What they can see</legend>
-      {% for k, v in sections.items() %}<label class="check"><input type="checkbox" name="sections" value="{{ k }}" {% if k == 'summary' %}checked disabled{% endif %}> {{ v }}{% if k == 'summary' %} (always){% endif %}</label>{% endfor %}
-    </fieldset>
-    <button type="submit" class="btn primary">Make link</button>
+    <button type="submit" class="btn primary">Make report link</button>
   </form>
 </section>
 
 <section class="panel">
   <h2>Your links</h2>
-  {% if share_links %}<ul class="ml-list">{% for li in share_links %}
-    <li class="ml-card"><div>
-      <p><b>{{ li.label }}</b> · {{ li.sections_text }} · <span class="state {{ 'active' if li.state == 'active' else 'expired' }}">{{ {'active': 'Works until ' ~ (li.expires_at|nice_datetime), 'expired': 'Expired', 'ended': 'Ended'}[li.state] }}</span></p>
+  {% if share_links %}<ul class="share-list">{% for li in share_links %}
+    <li class="share-card"><div>
+      <p><b>{{ li.label }}</b> · doctor's report · <span class="state {{ 'active' if li.state == 'active' else 'expired' }}">{{ {'active': 'Works until ' ~ (li.expires_at|nice_datetime), 'expired': 'Expired', 'ended': 'Ended'}[li.state] }}</span></p>
       <p class="small muted">Made {{ li.created_at|nice_datetime }}{% if li.pin_hash %} · with a PIN{% endif %} · opened {{ li.views }} time{{ '' if li.views == 1 else 's' }}{% if li.last_view %}, last {{ li.last_view|nice_datetime }}{% endif %}</p></div>
       {% if li.state == 'active' %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="end"><input type="hidden" name="id" value="{{ li.link_id }}">
         <button type="submit" class="btn small danger-ghost">End link</button></form>{% endif %}</li>

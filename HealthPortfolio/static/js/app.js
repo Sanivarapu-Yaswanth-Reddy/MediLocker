@@ -1,4 +1,4 @@
-/* MediLocker: small helpers that make the forms nicer.
+/* Health Portfolio: small helpers that make the forms nicer.
    Everything still works with JavaScript turned off, because the server
    checks every value again. This file only adds hints and confirmations. */
 (function () {

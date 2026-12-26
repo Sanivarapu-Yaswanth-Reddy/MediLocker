@@ -1,4 +1,4 @@
-"""Page audit (design 6.0 review): opens every page a patient and hospital staff can reach and checks the HTML.
+"""Page audit (design 6.0 review): opens every page a patient can reach and checks the HTML.
 
     python dev/page_audit.py
 
@@ -19,7 +19,6 @@ sys.argv = ["x", project, dbfile]
 exec(open(os.path.join(sp, "run_sqlite.py"), encoding="utf-8").read())
 from app import app  # noqa: E402
 import jinja2  # noqa: E402
-import twofactor  # noqa: E402
 
 app.config["TESTING"] = True
 UNDEFINED = set()
@@ -123,8 +122,8 @@ def token(c, url):
     return re.search(r'name="csrf_token" value="([^"]+)"', c.get(url).get_data(as_text=True)).group(1)
 
 
-SKIP = ("/logout", "/static/", "/export", "/download", "/sw.js", "/manifest", ".csv", ".json", 
-        "/hospital/logout", "/file/", "/card.png", "/qr")
+SKIP = ("/logout", "/static/", "/export", "/download", "/sw.js", "/manifest", ".json",
+        "/file/")
 
 
 def crawl(c, starts, who, limit=400):
@@ -167,28 +166,17 @@ def crawl(c, starts, who, limit=400):
     return pages
 
 
-# patient (Ravi has full demo data; Asha is a guardian)
+# patients (Ravi and Asha both have a year of demo data)
 total = 0
 for user in ("demo_ravi", "demo_asha"):
     c = app.test_client()
     c.post("/login", data={"csrf_token": token(c, "/login"), "username": user, "password": "Demo1234"})
     total += crawl(c, ["/dashboard", "/more"] + [str(r) for r in app.url_map.iter_rules()
-                       if "GET" in r.methods and not r.arguments and not str(r).startswith("/hospital")], user)
+                       if "GET" in r.methods and not r.arguments], user)
 
 # guest pages
 g = app.test_client()
-total += crawl(g, ["/", "/login", "/register", "/forgot-password", "/privacy", "/leaflet", "/hospital/login"], "guest", limit=40)
-
-# hospital staff
-for staff in ("demo_admin", "demo_doctor", "demo_desk"):
-    s = app.test_client()
-    r = s.post("/hospital/login", data={"csrf_token": token(s, "/hospital/login"), "hospital_code": "DEMOCITY",
-                                        "username": staff, "password": "Demo1234"})
-    if r.status_code == 302 and r.headers["Location"].endswith("/hospital/login/code"):
-        s.post("/hospital/login/code", data={"csrf_token": token(s, "/hospital/login/code"),
-                                             "code": twofactor.totp("DEMOCITYDEMOCITYDEMOCITYDEMOCITY")})
-    total += crawl(s, ["/hospital/"] + [str(r) for r in app.url_map.iter_rules()
-                       if "GET" in r.methods and not r.arguments and str(r).startswith("/hospital")], staff)
+total += crawl(g, ["/", "/login", "/register", "/forgot-password", "/privacy"], "guest", limit=40)
 
 print(f"{total} pages opened\n")
 for text, urls in sorted(problems.items(), key=lambda kv: -len(kv[1])):

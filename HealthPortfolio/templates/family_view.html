@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ patient.name }} · Linked family{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{{ url_for('fam.family') }}#linked">Family</a> / {{ patient.name }}</p>
+    <h1>{{ patient.name }}</h1>
+    <p class="muted">Your {{ link.relation|lower }} · {{ patient.gender|capitalize }} · {{ age }} years{% if patient.blood_group %} · blood group {{ patient.blood_group }}{% endif %}.
+      Read-only: you are linked, so you see each other's record.</p>
+  </div>
+</div>
+{% include "_report_sections.html" %}
+{% endblock %}

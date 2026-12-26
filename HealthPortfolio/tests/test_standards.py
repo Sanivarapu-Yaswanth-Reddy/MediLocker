@@ -13,11 +13,9 @@ from decimal import Decimal
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import fhir_export as F  # noqa: E402
-import logic  # noqa: E402
 import standards as S  # noqa: E402
 
-PATIENT = {"user_id": 1, "name": "Ravi (demo)", "gender": "MALE", "date_of_birth": date(1968, 3, 2),
-           "locker_id": "482109375521", "abha_number": "91123456789012", "abha_address": "ravi@abdm"}
+PATIENT = {"user_id": 1, "name": "Ravi (demo)", "gender": "MALE", "date_of_birth": date(1968, 3, 2)}
 
 
 class Codes(unittest.TestCase):
@@ -48,41 +46,9 @@ class Codes(unittest.TestCase):
         self.assertEqual(S.clean_icd10(""), (None, None))
         self.assertIn("not an ICD-10", S.clean_icd10("diabetes")[1])
         self.assertIn("list", S.clean_icd10("Z99.9")[1])
-        self.assertEqual(S.clean_any_icd10("z99.9"), ("Z99.9", None))
-        self.assertIsNotNone(S.clean_any_icd10("U07.1")[1], "WHO emergency U codes are not offered")
         self.assertEqual(S.suggest_icd10("  type 2 DIABETES mellitus "), "E11")
         self.assertIsNone(S.suggest_icd10("sugar"))
 
-    def test_listed_names_still_match_the_apps_condition_groups(self):
-        flags = lambda code: logic.condition_flags([S.ICD10_NAMES[code]])
-        self.assertIn("diabetes", flags("E11"))
-        self.assertNotIn("diabetes", flags("R73.0"), "prediabetes is not diabetes")
-        self.assertIn("hypertension", flags("I10"))
-        self.assertIn("kidney", flags("N18.9"))
-
-    def test_abdm_identifiers(self):
-        self.assertEqual(S.clean_abha_address(" Ravi.Kumar@ABDM "), ("ravi.kumar@abdm", None))
-        self.assertEqual(S.clean_abha_address("test_1@sbx"), ("test_1@sbx", None))
-        self.assertIsNotNone(S.clean_abha_address("ravi@gmail.com")[1])
-        self.assertIsNotNone(S.clean_abha_address("ab@abdm")[1])
-        self.assertEqual(S.clean_hfr("in2910000123"), ("IN2910000123", None))
-        self.assertIsNotNone(S.clean_hfr("IN12")[1])
-        self.assertEqual(S.clean_hpr("71-1234-5678-9012".replace("-", "")), ("71123456789012", None))
-        self.assertEqual(S.clean_hpr("dr.rao@hpr.abdm"), ("dr.rao@hpr.abdm", None))
-        self.assertIsNotNone(S.clean_hpr("rao")[1])
-
-    def test_consent_artefact(self):
-        req = {"request_id": 7, "status": "APPROVED", "purpose": "emergency", "created_at": datetime(2026, 12, 7, 10, 0),
-               "decided_at": datetime(2026, 12, 7, 10, 2), "expires_at": datetime(2026, 12, 7, 14, 2)}
-        art = S.consent_artefact(req, {"locker_id": "482109375521", "abha_address": None},
-                                 {"name": "City Care", "hospital_code": "DEMOCITY", "hfr_id": "IN2910000123"},
-                                 {"name": "Arjun Rao", "registration_no": "KMC-1", "hpr_id": None}, ["summary", "labs"])
-        self.assertEqual(art["status"], "GRANTED")
-        self.assertEqual(art["purpose"]["code"], "BTG")
-        self.assertEqual(art["hiu"]["id"], "IN2910000123")
-        self.assertEqual(art["patient"]["id"], "medilocker:482109375521")
-        self.assertEqual(art["hiTypes"], ["WellnessRecord", "HealthDocumentRecord", "DiagnosticReport"])
-        self.assertEqual(art["permission"]["dataEraseAt"], "2026-12-07T14:02:00")
 
 
 class Fhir(unittest.TestCase):
@@ -95,16 +61,13 @@ class Fhir(unittest.TestCase):
         allergies = [{"substance": "Penicillin", "reaction": "Rash", "severity": "SEVERE"}]
         meds = [{"name": "Metformin", "dose": "500 mg", "how_often": "twice a day", "reason": "Diabetes",
                  "start_date": date(2024, 1, 5), "end_date": None}]
-        visits = [{"visit_date": date(2026, 9, 7), "diagnosis": "Hypertension review", "icd10_code": "I10", "treatment": "Amlodipine 5 mg",
-                   "notes": "BP 138/88 <ok>", "follow_up": None, "created_at": datetime(2026, 9, 7, 10, 25),
-                   "hospital_name": "City Care", "hfr_id": None, "staff_name": "Dr Rao", "hpr_id": None, "registration_no": "KMC-1"}]
-        return F.build_bundle(PATIENT, results, conditions, allergies, meds, visits, now=datetime(2026, 12, 7, 9, 0), seed="t")
+        return F.build_bundle(PATIENT, results, conditions, allergies, meds, now=datetime(2026, 12, 7, 9, 0), seed="t")
 
     def test_bundle_shape(self):
         b = self.bundle()
         kinds = [e["resource"]["resourceType"] for e in b["entry"]]
         self.assertEqual(kinds, ["Patient", "Observation", "Observation", "Condition", "AllergyIntolerance",
-                                 "MedicationStatement", "Organization", "Practitioner", "Encounter", "Condition", "Composition"])
+                                 "MedicationStatement"])
         self.assertEqual(b["type"], "collection")
         urls = {e["fullUrl"] for e in b["entry"]}
         refs = re.findall(r"'reference': '([^']+)'", str(b))
@@ -122,18 +85,14 @@ class Fhir(unittest.TestCase):
         self.assertNotIn("high", hdl["referenceRange"][0], "a one-sided range has no high")
         self.assertNotIn("note", hdl, "empty values are left out")
 
-    def test_patient_condition_visit(self):
+    def test_patient_condition_medicine(self):
         e = [x["resource"] for x in self.bundle()["entry"]]
         self.assertEqual(e[0]["gender"], "male")
-        self.assertIn({"type": {"text": "ABHA address"}, "system": F.ABHA_SYSTEM, "value": "ravi@abdm"}, e[0]["identifier"])
+        self.assertEqual([i["value"] for i in e[0]["identifier"]], ["1"])
         self.assertEqual(e[3]["code"]["coding"][0]["code"], "E11")
         self.assertEqual(e[4]["reaction"][0]["severity"], "severe")
         self.assertEqual(e[5]["status"], "active")
-        comp = e[10]
-        self.assertEqual(comp["type"]["coding"][0]["code"], "371530004")
-        self.assertIn("&lt;ok&gt;", str(comp), "narrative text is escaped")
-        self.assertEqual(comp["date"][:19], "2026-09-07T10:25:00")
-        self.assertRegex(comp["date"], r"[+-]\d\d:\d\d$", "a dateTime with a time has a time zone")
+        self.assertEqual(e[0]["identifier"][0]["value"], "1", "the record is identified by its own number")
 
     def test_read_back(self):
         values, skipped = F.read_observations(self.bundle())

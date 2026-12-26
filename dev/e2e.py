@@ -368,18 +368,14 @@ check("Please type what you are allergic to" in rec({"action": "add_allergy", "s
 check("how severe" in rec({"action": "add_allergy", "substance": "Dust", "severity": "DEADLY"}), "bad allergy severity refused")
 check(rec({"action": "bogus"}) and c9.post("/record", data={"csrf_token": token(c9, "/record"), "action": "bogus"}).status_code == 400,
       "unknown record action is 400")
-# ---- conditions change the check-up plan
-check("HbA1c for diabetes control" not in c9.get("/checkups").get_data(as_text=True), "no diabetes plan before condition")
+# ---- conditions
 html = rec({"action": "add_condition", "name": "Type 2 diabetes", "diagnosed_on": (today - timedelta(days=30)).isoformat()})
 check("Type 2 diabetes added" in html, "condition added")
-html = c9.get("/checkups").get_data(as_text=True)
-check("HbA1c for diabetes control" in html and "Flu vaccine" in html, "diabetes adds HbA1c every 3 months and flu vaccine")
 check("cannot be in the future" in rec({"action": "add_condition", "name": "X", "diagnosed_on": (today + timedelta(days=3)).isoformat()}),
       "future diagnosis date refused")
 cid = find(sql("SELECT condition_id, name FROM conditions WHERE user_id=%s", (ruid,)), name="Type 2 diabetes")["condition_id"]
 rec({"action": "toggle_condition", "id": str(cid)})
 check(sql("SELECT is_active FROM conditions WHERE condition_id=%s", (cid,))[0]["is_active"] in (0, False), "condition marked resolved")
-check("HbA1c for diabetes control" not in c9.get("/checkups").get_data(as_text=True), "resolved condition leaves the plan")
 # another user cannot touch it
 t = token(c5, "/record")
 c5.post("/record", data={"csrf_token": t, "action": "delete_condition", "id": str(cid)})
@@ -401,42 +397,61 @@ check(sql("SELECT end_date FROM medications WHERE medication_id=%s", (mid,))[0][
 check(c9.get("/report").status_code == 404, "doctor report removed (8 Dec 2026)")
 html = c9.get("/record").get_data(as_text=True)
 check("Penicillin" in html and "Amlodipine" in html, "record shows allergy and medicine")
-check("Framingham" in c9.get("/checkups").get_data(as_text=True), "check-ups page shows the heart risk")
 check("Atorvastatin 10 mg started" in c9.get("/history?test_id=34").get_data(as_text=True), "LDL history shows the statin start")
 check("Estimated GFR from your latest creatinine" in c9.get("/history?test_id=36").get_data(as_text=True), "creatinine history shows eGFR")
 json_text = c9.get("/export/everything.json").get_data(as_text=True)
 check("Penicillin" in json_text and "Amlodipine" in json_text, "the JSON copy has the allergy and the medicine")
-# ---- heart risk inputs: Amlodipine counts as treated blood pressure; former smoker is not a current smoker
-html = c9.get("/checkups").get_data(as_text=True)
-check("Taking blood pressure medicine</td><td>yes" in html and "Smoking now</td><td>no" in html, "risk inputs read from record")
-risk_before = re.search(r'class="risk-value">([\d.]+)%', html).group(1)
+# ---- profile values
 t = token(c9, "/profile")
 prof_r = {"csrf_token": t, "action": "details", "name": "Ravi (demo)", "date_of_birth": sql("SELECT date_of_birth FROM users WHERE user_id=%s", (ruid,))[0]["date_of_birth"].isoformat(),
           "gender": "MALE", "activity_level": "Sedentary", "height_cm": "174", "weight_kg": "86", "smoking_status": "SOMETIMES", "blood_group": "O+"}
 check("smoking status" in c9.post("/profile", data=prof_r).get_data(as_text=True), "bad smoking status refused")
 check("blood group" in c9.post("/profile", data=dict(prof_r, smoking_status="", blood_group="Z+")).get_data(as_text=True), "bad blood group refused")
 c9.post("/profile", data=dict(prof_r, smoking_status="CURRENT"))
-risk_after = re.search(r'class="risk-value">([\d.]+)%', c9.get("/checkups").get_data(as_text=True)).group(1)
-check(float(risk_after) > float(risk_before), f"smoking now raises heart risk ({risk_before}% -> {risk_after}%)")
+check(sql("SELECT smoking_status FROM users WHERE user_id=%s", (ruid,))[0]["smoking_status"] == "CURRENT", "smoking status saved")
 c9.post("/profile", data=dict(prof_r, smoking_status="FORMER"))
-# ---- check-ups marked as done
-html = rec({"action": "done", "check_key": "dental", "done_on": today.isoformat(), "notes": "cleaning"}, "/checkups")
-check("Marked as done" in html, "dental marked done")
-check("must be after the date it was done" in rec({"action": "done", "check_key": "eyes", "done_on": today.isoformat(),
-                                                   "next_due": today.isoformat()}, "/checkups"), "next date must be later")
-check("Unknown check-up" in rec({"action": "done", "check_key": "evil", "done_on": today.isoformat()}, "/checkups"), "unknown check refused")
-check("Marked as done" in rec({"action": "done", "check_key": "retest-40", "done_on": today.isoformat()}, "/checkups"), "retest key accepted")
-check("Unknown check-up" in rec({"action": "done", "check_key": "retest-999", "done_on": today.isoformat()}, "/checkups"), "retest of unknown test refused")
-nd = (today + timedelta(days=200)).isoformat()
-rec({"action": "done", "check_key": "colorectal", "done_on": today.isoformat(), "next_due": nd}, "/checkups")
+# ---- check-ups, part 1: doctor visits added by hand
 html = c9.get("/checkups").get_data(as_text=True)
-check(html.count("Up to date") >= 2, "done checks show as up to date")
-did = sql("SELECT checkup_id FROM checkups_done WHERE user_id=%s AND check_key='dental' AND done_on=%s", (ruid, today))[0]["checkup_id"]
+check("1. Doctor visits" in html and "2. Suggested check-ups" in html, "the check-ups page has its two parts")
+check("Heart and stroke risk" not in html and "Mark as done" not in html, "the old plan and heart risk are gone")
+check("Please write the doctor" in rec({"action": "add_visit", "visit_date": today.isoformat(), "doctor": " "}, "/checkups"),
+      "a visit needs a doctor")
+check("must be after this one" in rec({"action": "add_visit", "visit_date": today.isoformat(), "doctor": "Dr Rao",
+                                       "next_visit": today.isoformat()}, "/checkups"), "next visit must be later")
+check("cannot be before" in rec({"action": "add_visit", "visit_date": "1900-01-01", "doctor": "Dr Rao"}, "/checkups")
+      or "date of birth" in rec({"action": "add_visit", "visit_date": "1900-01-01", "doctor": "Dr Rao"}, "/checkups"),
+      "a visit before birth is refused")
+nv = (today + timedelta(days=90)).isoformat()
+html = rec({"action": "add_visit", "visit_date": today.isoformat(), "doctor": "Dr Sunita Rao", "reason": "Sugar review",
+            "notes": "Diet advice", "next_visit": nv}, "/checkups")
+check("added" in html and "Dr Sunita Rao" in html and "Sugar review" in html, "a visit is added and listed")
+check("Coming up" in html and "next visit, as the doctor advised" in html, "its next visit shows as coming up")
+plan_d = (today + timedelta(days=5)).isoformat()
+html = rec({"action": "add_visit", "visit_date": plan_d, "doctor": "Dr Planned", "reason": "Eye test"}, "/checkups")
+check("planned visit" in html, "a future date plans a visit")
+check("Dr Planned" in c9.get("/dashboard").get_data(as_text=True), "a planned visit shows on Today")
+vid = find(sql("SELECT visit_id, doctor FROM doctor_visits WHERE user_id=%s", (ruid,)), doctor="Dr Sunita Rao")["visit_id"]
 t = token(c5, "/checkups")
-c5.post("/checkups", data={"csrf_token": t, "action": "undo", "id": str(did)})
-check(sql("SELECT COUNT(*) n FROM checkups_done WHERE checkup_id=%s", (did,))[0]["n"] == 1, "cannot remove another user's check-up")
-rec({"action": "undo", "id": str(did)}, "/checkups")
-check(sql("SELECT COUNT(*) n FROM checkups_done WHERE checkup_id=%s", (did,))[0]["n"] == 0, "own check-up removed")
+c5.post("/checkups", data={"csrf_token": t, "action": "delete_visit", "id": str(vid)})
+check(sql("SELECT COUNT(*) n FROM doctor_visits WHERE visit_id=%s", (vid,))[0]["n"] == 1, "cannot delete another user's visit")
+check("Dr Sunita Rao" not in c5.get("/checkups").get_data(as_text=True), "another user does not see the visit")
+rec({"action": "delete_visit", "id": str(vid)}, "/checkups")
+check(sql("SELECT COUNT(*) n FROM doctor_visits WHERE visit_id=%s", (vid,))[0]["n"] == 0, "own visit deleted")
+check(c9.post("/checkups", data={"csrf_token": token(c9, "/checkups"), "action": "done"}).status_code == 400,
+      "the old 'mark as done' action is gone")
+# ---- check-ups, part 2: suggested only when a test stays off
+for i, v in enumerate(("5.6", "5.9", "6.2")):
+    c9.post("/health", data={"csrf_token": token(c9, "/health"), "test_id": "46", "value": v,
+                             "test_date": (today - timedelta(days=200 - i * 60)).isoformat(), "remarks": ""})
+check(len(sql("SELECT 1 AS x FROM health_records WHERE user_id=%s AND test_id=46", (ruid,))) >= 3, "(setup) three TSH results saved")
+html = c9.get("/checkups").get_data(as_text=True).split('id="suggested"')[1]
+html = re.sub(r"\s+", " ", html)
+check("Thyroid check with your doctor" in html and "TSH has been high in your last 3 results" in html,
+      "three high TSH results suggest a thyroid check-up")
+c9.post("/health", data={"csrf_token": token(c9, "/health"), "test_id": "46", "value": "2.1",
+                         "test_date": (today - timedelta(days=1)).isoformat(), "remarks": ""})
+check("Thyroid check" not in c9.get("/checkups").get_data(as_text=True).split('id="suggested"')[1],
+      "one normal result in the last three ends the suggestion")
 # ---- borderline bands (Ravi's fasting glucose)
 t = token(c9, "/health")
 html = c9.post("/health", data={"csrf_token": t, "test_id": "5", "value": "112", "test_date": today.isoformat(), "remarks": ""},
@@ -601,7 +616,7 @@ before = len(outbox())
 send_reminders.main(["--dry-run", "--user", "demo_ravi"])
 check(len(outbox()) == before + 1, "dry run writes one reminder")
 body = mail_text(outbox()[-1])
-check("overdue" in body and "/checkups" in body and "/reminders/stop/" in body, "reminder has counts and links")
+check("suggested by your results" in body and "/checkups" in body and "/reminders/stop/" in body, "reminder has counts and links")
 check(not any(w in body for w in ("Uric", "Amlodipine", "Eye", "Dental", "Cholesterol", "Penicillin")), "reminder names no tests, check-ups or medicines")
 check(sql("SELECT last_reminder_at FROM users WHERE user_id=%s", (ruid,))[0]["last_reminder_at"] is None, "dry run changes nothing")
 send_reminders.main(["--user", "demo_ravi"])
@@ -623,288 +638,6 @@ check(not sql("SELECT reminders_enabled FROM users WHERE user_id=%s", (ruid,))[0
 check(anon.get("/reminders/stop/forged").status_code == 404, "forged stop link is 404")
 check("Email removed" in email_form(email=""), "email can be removed")
 check(sql("SELECT email FROM users WHERE user_id=%s", (ruid,))[0]["email"] is None, "email cleared")
-__import__("shutil").rmtree(mailer.OUTBOX, ignore_errors=True)
-
-# ==== MediLocker (version 4)
-import locker_logic as LL  # noqa: E402
-from datetime import datetime as DT  # noqa: E402
-mailer.OUTBOX = tempfile.mkdtemp(prefix="hp_outbox_ml_")
-asha = uid
-r_locker = sql("SELECT locker_id FROM users WHERE user_id=%s", (ruid,))[0]["locker_id"]
-check(r_locker and LL.verhoeff_ok(r_locker), "demo users have valid MediLocker numbers")
-
-
-import twofactor  # noqa: E402
-DEMO_SECRET = "DEMOCITYDEMOCITYDEMOCITYDEMOCITY"
-
-
-def fresh_code(username, table="staff", secret=DEMO_SECRET):
-    """The current authenticator code, after forgetting the last used one (codes work once)."""
-    with app.app_context():
-        dbm.execute(f"UPDATE {table} SET totp_last_step = NULL WHERE username = %s", (username,))
-        dbm.commit()
-    return twofactor.totp(secret)
-
-
-def staff(user, pw="Demo1234", code="DEMOCITY", secret=DEMO_SECRET):
-    cl = app.test_client()
-    t = token(cl, "/hospital/login")
-    r = cl.post("/hospital/login", data={"csrf_token": t, "hospital_code": code, "username": user, "password": pw})
-    if r.status_code == 302 and r.headers["Location"].endswith("/hospital/login/code"):
-        cl.post("/hospital/login/code", data={"csrf_token": token(cl, "/hospital/login/code"), "code": fresh_code(user, secret=secret)})
-    return cl
-
-
-def spost(cl, url, data, follow=True, page=None):
-    t = token(cl, page or "/hospital")
-    return cl.post(url, data=dict({"csrf_token": t}, **data), follow_redirects=follow)
-
-
-desk, doc, nurse, hadmin = staff("demo_desk"), staff("demo_doctor"), staff("demo_nurse"), staff("demo_admin")
-check(doc.get("/hospital").status_code == 200, "staff log in with the Hospital Code")
-check(doc.get("/locker").status_code == 302 and doc.get("/dashboard").status_code == 302, "staff cannot open patient pages")
-check(c9.get("/hospital").status_code == 302 and c9.get("/hospital/find").status_code == 302, "patients cannot open staff pages")
-bad = app.test_client()
-t = token(bad, "/hospital/login")
-check("not correct" in bad.post("/hospital/login", data={"csrf_token": t, "hospital_code": "WRONG123", "username": "demo_doctor",
-                                                          "password": "Demo1234"}).get_data(as_text=True), "wrong Hospital Code refused")
-# locker page, card, ABHA
-html = c9.get("/locker").get_data(as_text=True)
-check(LL.format_locker(r_locker) in html and "<svg" in html, "locker page shows the number and QR code")
-check("Penicillin" in c9.get("/locker/card?emergency=1").get_data(as_text=True) and
-      "Penicillin" not in c9.get("/locker/card").get_data(as_text=True), "card shows allergies only when asked")
-check("14 digits" in rec({"action": "abha", "abha": "123"}, "/locker"), "bad ABHA refused")
-rec({"action": "abha", "abha": "91 1234 5678 9012"}, "/locker")
-check(sql("SELECT abha_number FROM users WHERE user_id=%s", (ruid,))[0]["abha_number"] == "91123456789012", "ABHA saved")
-# admin adds a staff member; temporary password must be changed
-html = spost(hadmin, "/hospital/staff", {"action": "add", "username": "temp_nurse", "name": "Temp Nurse", "role": "NURSE"}).get_data(as_text=True)
-temp_pw = re.search(r'id="temp-pw">([^<]+)<', html).group(1)
-tn = staff("temp_nurse", temp_pw)
-check(tn.get("/hospital").status_code == 302 and "/hospital/password" in tn.get("/hospital").headers["Location"], "temporary password must be changed first")
-spost(tn, "/hospital/password", {"current_password": temp_pw, "new_password": "Nurse1234x", "confirm_password": "Nurse1234x"}, page="/hospital/password")
-r = tn.get("/hospital")
-check(r.status_code == 302 and r.headers["Location"].endswith("/hospital/two-step"), "new staff member must set up two-step sign-in")
-check(tn.get("/hospital/find").status_code == 302, "no staff page works before two-step sign-in is set up")
-spost(tn, "/hospital/two-step", {"action": "start"}, page="/hospital/two-step")
-html = tn.get("/hospital/two-step").get_data(as_text=True)
-tn_secret = re.search(r'id="setup-key">([^<]+)<', html).group(1).replace(" ", "")
-check("<svg" in html and len(tn_secret) == 32, "two-step setup shows a QR code and the key")
-check("not right" in spost(tn, "/hospital/two-step", {"action": "confirm", "code": "000000"}, page="/hospital/two-step").get_data(as_text=True),
-      "a wrong first code does not turn it on")
-html = spost(tn, "/hospital/two-step", {"action": "confirm", "code": twofactor.totp(tn_secret)}, page="/hospital/two-step").get_data(as_text=True)
-tn_backup = re.findall(r"<li>([A-Z0-9]{5}-[A-Z0-9]{5})</li>", html)
-check(len(tn_backup) == 10, "turning it on shows 10 backup codes")
-check(fieldcrypt.is_encrypted(raw("SELECT totp_secret FROM staff WHERE username='temp_nurse'")[0]["totp_secret"]),
-      "the authenticator secret is stored encrypted")
-check(tn.get("/hospital").status_code == 200, "new staff member in after choosing a password and two-step sign-in")
-# the next login needs the code
-tn2 = app.test_client()
-r = tn2.post("/hospital/login", data={"csrf_token": token(tn2, "/hospital/login"), "hospital_code": "DEMOCITY",
-                                      "username": "temp_nurse", "password": "Nurse1234x"})
-check(r.headers["Location"].endswith("/hospital/login/code"), "staff login asks for the code after the password")
-check(tn2.get("/hospital").status_code == 302, "the password alone does not open the portal")
-check("not right" in tn2.post("/hospital/login/code", data={"csrf_token": token(tn2, "/hospital/login/code"), "code": "123456"}).get_data(as_text=True),
-      "wrong staff code refused")
-tn2.post("/hospital/login/code", data={"csrf_token": token(tn2, "/hospital/login/code"), "code": tn_backup[0]})
-check(tn2.get("/hospital").status_code == 200, "a backup code works")
-tn3 = app.test_client()
-tn3.post("/hospital/login", data={"csrf_token": token(tn3, "/hospital/login"), "hospital_code": "DEMOCITY",
-                                  "username": "temp_nurse", "password": "Nurse1234x"})
-tn3.post("/hospital/login/code", data={"csrf_token": token(tn3, "/hospital/login/code"), "code": tn_backup[0]})
-check(tn3.get("/hospital").status_code == 302, "a backup code works only once")
-# admin resets a lost phone
-tid = sql("SELECT staff_id FROM staff WHERE username='temp_nurse'")[0]["staff_id"]
-spost(hadmin, "/hospital/staff", {"action": "reset_2fa", "id": str(tid)}, page="/hospital/staff")
-check(not raw("SELECT totp_secret FROM staff WHERE staff_id=%s", (tid,))[0]["totp_secret"], "admin can reset a staff member's two-step sign-in")
-check(tn2.get("/hospital").headers.get("Location", "").endswith("/hospital/two-step"), "after a reset they must set it up again")
-check(spost(desk, "/hospital/staff", {"action": "add", "username": "x1", "name": "X", "role": "DESK"}).status_code == 403, "only admins add staff")
-for i in range(5):
-    staff("temp_nurse", "wrong" + str(i))
-t = token(bad, "/hospital/login")
-check("Too many failed attempts" in bad.post("/hospital/login", data={"csrf_token": t, "hospital_code": "DEMOCITY", "username": "temp_nurse",
-                                                                       "password": "Nurse1234x"}).get_data(as_text=True), "staff locked after 5 wrong passwords")
-# find a patient
-wrong = r_locker[:-1] + str((int(r_locker[-1]) + 1) % 10)
-check("typing mistake" in spost(desk, "/hospital/find", {"locker": wrong}).get_data(as_text=True), "mistyped number caught by the check digit")
-html = spost(desk, "/hospital/find", {"locker": LL.format_locker(r_locker)}).get_data(as_text=True)
-check("R***" in html and "Ravi" not in html and "Penicillin" not in html, "desk sees only a masked identity before approval")
-# request -> patient approves in the app -> scoped view and access log
-r = spost(desk, "/hospital/request", {"locker": r_locker, "purpose": "consultation", "sections": ["labs", "bogus"], "hours": "24"}, follow=False)
-req1 = int(r.headers["Location"].rsplit("/", 1)[1])
-row = sql("SELECT status, scopes FROM access_requests WHERE request_id=%s", (req1,))[0]
-check(row["status"] == "PENDING" and row["scopes"] == "summary,labs", "request saved: pending, summary + labs only")
-check(desk.get(f"/hospital/patient/{req1}").status_code == 403, "desk staff can never view a record")
-check(doc.get(f"/hospital/patient/{req1}").status_code == 302, "nothing opens before approval")
-check("is asking to see" in c9.get("/dashboard").get_data(as_text=True), "patient sees the request banner")
-check("for <b>Ravi (demo)</b>" in c5.get("/locker").get_data(as_text=True), "guardian (Asha) sees her father's request")
-html = rec({"action": "approve", "id": str(req1)}, "/locker")
-check("Approved" in html and sql("SELECT status, decided_via FROM access_requests WHERE request_id=%s", (req1,))[0]["decided_via"] == "APP", "patient approves in the app")
-html = doc.get(f"/hospital/patient/{req1}").get_data(as_text=True)
-check("Penicillin" in html and "Amlodipine" in html and "Ravi (demo)" in html, "doctor sees the emergency summary after approval")
-check("Fasting Blood Glucose" in doc.get(f"/hospital/patient/{req1}?section=labs").get_data(as_text=True), "approved lab results visible")
-html = doc.get(f"/hospital/patient/{req1}?section=lifestyle").get_data(as_text=True)
-check("Blood group" in html and "Steps" not in html, "a section that was not approved falls back to the summary")
-check(nurse.get(f"/hospital/patient/{req1}").status_code == 200, "nurse can view too")
-log = sql("SELECT section FROM access_log WHERE request_id=%s ORDER BY log_id", (req1,))
-check([l["section"] for l in log] == ["summary", "labs", "summary", "summary"], "every view written to the access log")
-# another hospital cannot use this grant
-with app.app_context():
-    from medilocker import create_hospital
-    from werkzeug.security import generate_password_hash as gph
-    h2, _, _ = create_hospital("Other Hospital", "Mysuru", "o_admin", "Other Admin", code="OTHERHSP", admin_password="Other1234")
-    dbm.insert("""INSERT INTO staff (hospital_id, username, name, role, password_hash, must_change_password, totp_secret)
-                  VALUES (%s, 'o_doc', 'Other Doc', 'DOCTOR', %s, FALSE, %s)""", (h2, gph("Other1234"), fieldcrypt.enc(DEMO_SECRET)))
-    o_doc_id = dbm.query("SELECT staff_id FROM staff WHERE username = 'o_doc'")[0]["staff_id"]
-    dbm.commit()
-odoc = staff("o_doc", "Other1234", "OTHERHSP")
-r = odoc.get("/hospital/find")
-check(r.status_code == 302 and r.headers["Location"].endswith("/hospital/terms"), "a hospital can't use MediLocker before its admin accepts the terms")
-check("has not accepted these terms" in odoc.get("/hospital/terms").get_data(as_text=True), "staff are told their admin must accept")
-check(spost(odoc, "/hospital/terms", {"accept": "yes"}, page="/hospital/terms").status_code == 403, "only an admin can accept the terms")
-oadm = staff("o_admin", "Other1234", "OTHERHSP")
-with app.app_context():   # the new admin's first login: own password and two-step sign-in, done here directly
-    dbm.execute("UPDATE staff SET must_change_password = FALSE, totp_secret = %s WHERE username = 'o_admin'", (fieldcrypt.enc(DEMO_SECRET),))
-    dbm.commit()
-check("Tick the box" in spost(oadm, "/hospital/terms", {}, page="/hospital/terms").get_data(as_text=True), "accepting needs the tick")
-spost(oadm, "/hospital/terms", {"accept": "yes"}, page="/hospital/terms")
-check(sql("SELECT terms_version FROM hospital_terms WHERE hospital_id=%s", (h2,))[0]["terms_version"] == 1, "the admin's acceptance is recorded")
-check(odoc.get("/hospital/find").status_code == 200, "then staff can use MediLocker")
-check(odoc.get(f"/hospital/patient/{req1}").status_code == 404 and odoc.get(f"/hospital/requests/{req1}").status_code == 404,
-      "another hospital cannot see this request or record")
-# in-person history with provenance, verification, sealed visit record
-html = spost(nurse, f"/hospital/patient/{req1}/history", {"reporter_type": "GUARDIAN", "guardian_id": str(asha), "category": "symptoms",
-                                                           "text": "Dizzy when standing up for two days."}, page=f"/hospital/patient/{req1}").get_data(as_text=True)
-check("told by Asha (demo)" in html, "nurse records what the guardian said")
-e = sql("SELECT entry_id, reporter_name, relationship FROM reported_history WHERE patient_id=%s ORDER BY entry_id DESC LIMIT 1", (ruid,))[0]
-check(e["reporter_name"] == "Asha (demo)" and e["relationship"] == "Daughter", "who said it and their relationship are kept")
-check("Write down what was said" in spost(nurse, f"/hospital/patient/{req1}/history", {"reporter_type": "PATIENT", "category": "symptoms", "text": ""},
-                                          page=f"/hospital/patient/{req1}").get_data(as_text=True), "empty history refused")
-check(spost(nurse, f"/hospital/patient/{req1}/history/{e['entry_id']}/verify", {}, page=f"/hospital/patient/{req1}").status_code == 403, "nurses cannot verify")
-spost(doc, f"/hospital/patient/{req1}/history/{e['entry_id']}/verify", {}, page=f"/hospital/patient/{req1}")
-check(sql("SELECT verified_by_staff_id FROM reported_history WHERE entry_id=%s", (e["entry_id"],))[0]["verified_by_staff_id"] is not None, "doctor verifies")
-check("follow-up must be on or after" in spost(doc, f"/hospital/patient/{req1}/visit", {"visit_date": today.isoformat(), "diagnosis": "Vertigo",
-      "follow_up": (today - timedelta(days=1)).isoformat()}, page=f"/hospital/patient/{req1}").get_data(as_text=True), "follow-up before visit refused")
-spost(doc, f"/hospital/patient/{req1}/visit", {"visit_date": today.isoformat(), "diagnosis": "Postural dizziness, BP medicine review",
-                                                "treatment": "Reduce Amlodipine to 2.5 mg.", "follow_up": (today + timedelta(days=14)).isoformat()},
-      page=f"/hospital/patient/{req1}")
-check(spost(nurse, f"/hospital/patient/{req1}/visit", {"visit_date": today.isoformat(), "diagnosis": "x"}, page=f"/hospital/patient/{req1}").status_code == 403,
-      "only doctors add visit records")
-html = c9.get("/locker").get_data(as_text=True)
-check("Postural dizziness" in html and "Signed by the hospital" in html, "signed visit record appears in the patient's locker")
-check("viewed the lab results" in html and "added a visit record" in html, "patient reads who looked at what")
-vid = find(sql("SELECT visit_id, diagnosis FROM visit_records WHERE patient_id=%s", (ruid,)),
-           diagnosis=lambda d: d.startswith("Postural"))["visit_id"]
-with app.app_context():
-    dbm.execute("UPDATE visit_records SET treatment = 'Stop all medicines' WHERE visit_id = %s", (vid,)); dbm.commit()
-check("Changed after signing!" in c9.get("/locker").get_data(as_text=True), "a database edit of a signed record shows")
-# revoke ends access at once
-rec({"action": "revoke", "id": str(req1)}, "/locker")
-check(doc.get(f"/hospital/patient/{req1}").status_code == 302, "revoked access closes immediately")
-# emailed code path
-with app.app_context():
-    dbm.execute("UPDATE users SET email='ravi.demo@example.com', email_verified=1 WHERE user_id=%s", (ruid,)); dbm.commit()
-r = spost(desk, "/hospital/request", {"locker": r_locker, "purpose": "lab", "hours": "2"}, follow=False)
-req2 = int(r.headers["Location"].rsplit("/", 1)[1])
-mails = sorted(glob.glob(os.path.join(mailer.OUTBOX, "*.eml")))
-code = re.search(r"MediLocker code (\d{6})", open(mails[-1], encoding="utf-8", errors="replace").read()).group(1)
-wrong_code = f"{(int(code) + 1) % 1000000:06d}"
-html = spost(desk, f"/hospital/requests/{req2}/code", {"code": wrong_code}, page=f"/hospital/requests/{req2}").get_data(as_text=True)
-check("4 tries left" in html, "wrong code counted")
-spost(desk, f"/hospital/requests/{req2}/code", {"code": code}, page=f"/hospital/requests/{req2}")
-row = sql("SELECT status, decided_via FROM access_requests WHERE request_id=%s", (req2,))[0]
-check(row["status"] == "APPROVED" and row["decided_via"] == "CODE", "the emailed code opens access")
-r = spost(desk, "/hospital/request", {"locker": r_locker, "purpose": "lab", "hours": "2"}, follow=False)
-req3 = int(r.headers["Location"].rsplit("/", 1)[1])
-code3 = re.search(r"MediLocker code (\d{6})", open(sorted(glob.glob(os.path.join(mailer.OUTBOX, "*.eml")))[-1], encoding="utf-8", errors="replace").read()).group(1)
-for i in range(5):
-    spost(desk, f"/hospital/requests/{req3}/code", {"code": f"{(int(code3) + 1 + i) % 1000000:06d}"}, page=f"/hospital/requests/{req3}")
-check(sql("SELECT status FROM access_requests WHERE request_id=%s", (req3,))[0]["status"] == "BLOCKED", "5 wrong codes block the request")
-spost(desk, f"/hospital/requests/{req3}/code", {"code": code3}, page=f"/hospital/requests/{req3}")
-check(sql("SELECT status FROM access_requests WHERE request_id=%s", (req3,))[0]["status"] == "BLOCKED", "the right code no longer works once blocked")
-# expiry, refusal, guardian approval
-r = spost(desk, "/hospital/request", {"locker": r_locker, "purpose": "consultation", "hours": "2"}, follow=False)
-req4 = int(r.headers["Location"].rsplit("/", 1)[1])
-with app.app_context():
-    dbm.execute("UPDATE access_requests SET created_at = %s WHERE request_id = %s", (DT.now() - timedelta(minutes=16), req4)); dbm.commit()
-check("no longer waiting" in rec({"action": "approve", "id": str(req4)}, "/locker"), "a request expires after 15 minutes")
-r = spost(desk, "/hospital/request", {"locker": r_locker, "purpose": "consultation", "hours": "2"}, follow=False)
-req5 = int(r.headers["Location"].rsplit("/", 1)[1])
-rec({"action": "deny", "id": str(req5)}, "/locker")
-check(sql("SELECT status FROM access_requests WHERE request_id=%s", (req5,))[0]["status"] == "DENIED", "patient refuses")
-r = spost(desk, "/hospital/request", {"locker": r_locker, "purpose": "admission", "hours": "168"}, follow=False)
-req6 = int(r.headers["Location"].rsplit("/", 1)[1])
-t = token(c5, "/locker")
-c5.post("/locker", data={"csrf_token": t, "action": "approve", "id": str(req6)})
-row = sql("SELECT status, decided_by_user_id FROM access_requests WHERE request_id=%s", (req6,))[0]
-check(row["status"] == "APPROVED" and row["decided_by_user_id"] == asha, "guardian approves for the patient")
-c6g = app.test_client(); login(c6g, "newuser_x")    # nobody: just a logged-out client
-check(c6g.get("/locker").status_code == 302, "locker needs login")
-# a stranger cannot answer someone else's request
-r = spost(desk, "/hospital/request", {"locker": r_locker, "purpose": "consultation", "hours": "2"}, follow=False)
-req7 = int(r.headers["Location"].rsplit("/", 1)[1])
-with app.app_context():
-    dbm.execute("DELETE FROM guardian_links WHERE patient_id=%s", (ruid,)); dbm.commit()
-t = token(c5, "/locker")
-c5.post("/locker", data={"csrf_token": t, "action": "approve", "id": str(req7)})
-check(sql("SELECT status FROM access_requests WHERE request_id=%s", (req7,))[0]["status"] == "PENDING", "someone who is not a guardian cannot approve")
-# guardian invitations
-a_locker = sql("SELECT locker_id FROM users WHERE user_id=%s", (asha,))[0]["locker_id"]
-check("own number" in rec({"action": "invite", "locker": r_locker, "relationship": "Son"}, "/locker"), "cannot invite yourself")
-check("typing mistake" in rec({"action": "invite", "locker": a_locker[:-1] + str((int(a_locker[-1]) + 1) % 10), "relationship": "Daughter"}, "/locker"),
-      "mistyped guardian number caught")
-check("Invitation sent" in rec({"action": "invite", "locker": a_locker, "relationship": "Daughter"}, "/locker"), "patient invites a guardian")
-link = sql("SELECT link_id, status FROM guardian_links WHERE patient_id=%s AND guardian_user_id=%s", (ruid, asha))[0]
-check(link["status"] == "PENDING", "invitation waits for acceptance")
-t = token(c5, "/locker")
-c5.post("/locker", data={"csrf_token": t, "action": "accept_link", "id": str(link["link_id"])})
-check(sql("SELECT status FROM guardian_links WHERE link_id=%s", (link["link_id"],))[0]["status"] == "ACTIVE", "guardian accepts")
-check("already on your list" in rec({"action": "invite", "locker": a_locker, "relationship": "Daughter"}, "/locker"), "no duplicate guardian")
-# lookup throttle
-for i in range(10):
-    while True:
-        n = LL.new_locker_id()
-        if not sql("SELECT 1 FROM users WHERE locker_id=%s", (n,)):
-            break
-    spost(nurse, "/hospital/find", {"locker": n})
-check("Lookups are paused" in spost(nurse, "/hospital/find", {"locker": r_locker}).get_data(as_text=True), "number guessing is throttled")
-with app.app_context():
-    did = sql("SELECT staff_id FROM staff WHERE username='demo_desk'")[0]["staff_id"]
-    for i in range(30):
-        dbm.insert("INSERT INTO access_requests (patient_id, hospital_id, staff_id, purpose, scopes, hours, status, created_at) "
-                   "SELECT %s, hospital_id, staff_id, 'other', 'summary', 2, 'DENIED', %s FROM staff WHERE staff_id=%s", (ruid, DT.now(), did))
-    dbm.commit()
-check("in the last hour" in spost(desk, "/hospital/request", {"locker": r_locker, "purpose": "other", "hours": "2"}).get_data(as_text=True),
-      "at most 30 requests per staff member per hour")
-# break-glass
-check(desk.get("/hospital/emergency").status_code == 403 and hadmin.get("/hospital/emergency").status_code == 403, "only doctors start break-glass")
-eg = {"locker": r_locker, "reason": "Unconscious after a road accident, no family present.", "second_username": "demo_nurse", "second_password": "Demo1234",
-      "second_code": fresh_code("demo_nurse")}
-check("at least 20 characters" in spost(doc, "/hospital/emergency", dict(eg, reason="urgent")).get_data(as_text=True), "reason required")
-check("second person" in spost(doc, "/hospital/emergency", dict(eg, second_username="demo_doctor")).get_data(as_text=True), "cannot confirm yourself")
-check("second person" in spost(doc, "/hospital/emergency", dict(eg, second_username="demo_desk")).get_data(as_text=True), "desk staff cannot confirm")
-check("second person" in spost(doc, "/hospital/emergency", dict(eg, second_password="nope")).get_data(as_text=True), "wrong second password refused")
-check("second person" in spost(doc, "/hospital/emergency", dict(eg, second_code="000000")).get_data(as_text=True),
-      "break-glass refused without the second person's authenticator code")
-check("second person" in spost(doc, "/hospital/emergency", dict(eg, second_code="")).get_data(as_text=True), "and with no code")
-eg["second_code"] = fresh_code("demo_nurse")
-before = len(glob.glob(os.path.join(mailer.OUTBOX, "*.eml")))
-r = spost(doc, "/hospital/emergency", eg, follow=False)
-reqe = int(r.headers["Location"].rsplit("/", 1)[1].split("?")[0])
-row = sql("SELECT kind, status, scopes, confirmed_by_staff_id FROM access_requests WHERE request_id=%s", (reqe,))[0]
-check(row["kind"] == "EMERGENCY" and row["status"] == "APPROVED" and row["scopes"] == "summary" and row["confirmed_by_staff_id"], "break-glass opens the summary only")
-html = doc.get(f"/hospital/patient/{reqe}?section=labs").get_data(as_text=True)
-check("Blood group" in html and "Fasting Blood Glucose" not in html, "no lab results through break-glass")
-check(len(glob.glob(os.path.join(mailer.OUTBOX, "*.eml"))) == before + 1, "patient emailed about emergency access")
-check("Emergency access:" in c9.get("/dashboard").get_data(as_text=True) and "Emergency access:" in c5.get("/dashboard").get_data(as_text=True),
-      "patient and guardian see the emergency banner")
-html = hadmin.get("/hospital/reviews").get_data(as_text=True)
-check("Unconscious after a road accident" in html and "Mark reviewed" in html, "admin sees it for review")
-spost(hadmin, "/hospital/reviews", {"id": str(reqe), "note": "Justified"}, page="/hospital/reviews")
-check(sql("SELECT review_note FROM access_requests WHERE request_id=%s", (reqe,))[0]["review_note"] == "Justified", "admin marks it reviewed")
-# staff idle logout
-with nurse.session_transaction() as s:
-    s["staff_seen"] = s["staff_seen"] - 31 * 60
-check("without activity" in nurse.get("/hospital", follow_redirects=True).get_data(as_text=True), "staff logged out after 30 idle minutes")
 __import__("shutil").rmtree(mailer.OUTBOX, ignore_errors=True)
 
 # ---- register edge cases
@@ -930,16 +663,13 @@ t2 = token(c7, "/record")
 c7.post("/record", data={"csrf_token": t2, "action": "add_allergy", "substance": "Latex", "severity": "MILD"})
 c7.post("/record", data={"csrf_token": t2, "action": "add_condition", "name": "Asthma"})
 c7.post("/record", data={"csrf_token": t2, "action": "add_medicine", "name": "Salbutamol", "kind": "MEDICINE"})
-c7.post("/checkups", data={"csrf_token": t2, "action": "done", "check_key": "dental", "done_on": today.isoformat()})
-c7.post("/locker", data={"csrf_token": t2, "action": "invite", "locker": r_locker, "relationship": "Friend"})
-check(len(sql("SELECT 1 FROM guardian_links WHERE patient_id=%s", (nuid,))) == 1, "new user invited a guardian")
-check(c7.get("/checkups").status_code == 200 and "Heart and stroke risk" in c7.get("/checkups").get_data(as_text=True),
+c7.post("/checkups", data={"csrf_token": t2, "action": "add_visit", "visit_date": today.isoformat(), "doctor": "Dr New"})
+check(c7.get("/checkups").status_code == 200 and "No test has been consistently outside" in c7.get("/checkups").get_data(as_text=True),
       "new user with no results sees check-ups")
 c7.post("/profile", data={"csrf_token": t, "action": "delete", "current_password": "abcd1234", "confirm_text": "delete"})
 check(not sql("SELECT 1 FROM users WHERE username='newuser'"), "account deleted")
-check(all(not sql(f"SELECT 1 FROM {tb} WHERE user_id=%s", (nuid,)) for tb in ("allergies", "conditions", "medications", "checkups_done")),
-      "account delete removes record and check-ups")
-check(not sql("SELECT 1 FROM guardian_links WHERE patient_id=%s OR guardian_user_id=%s", (nuid, nuid)), "account delete removes guardian links")
+check(all(not sql(f"SELECT 1 FROM {tb} WHERE user_id=%s", (nuid,)) for tb in ("allergies", "conditions", "medications", "doctor_visits")),
+      "account delete removes record and visits")
 
 # ====================================================================== version 4.1: safe to host
 # ---- encryption at rest (as Ravi: allergic to Penicillin)
@@ -948,21 +678,11 @@ login(cr, "demo_ravi")
 stored = raw("SELECT substance, reaction FROM allergies WHERE user_id=%s", (ruid,))
 check(stored and all(fieldcrypt.is_encrypted(r["substance"]) for r in stored), "allergy names are encrypted in the database")
 check(all(r["reaction"] is None or fieldcrypt.is_encrypted(r["reaction"]) for r in stored), "allergy reactions are encrypted")
-for tb, col in (("conditions", "name"), ("medications", "name"), ("medications", "dose"), ("checkups_done", "notes")):
+for tb, col in (("conditions", "name"), ("medications", "name"), ("medications", "dose"), ("doctor_visits", "doctor"), ("doctor_visits", "notes")):
     vals = [r[col] for r in raw(f"SELECT {col} FROM {tb} WHERE user_id=%s AND {col} IS NOT NULL", (ruid,))]
     check(vals and all(fieldcrypt.is_encrypted(v) for v in vals), f"{tb}.{col} is encrypted")
 vals = [r["remarks"] for r in raw("SELECT remarks FROM health_records WHERE remarks IS NOT NULL")]
 check(vals and all(fieldcrypt.is_encrypted(v) for v in vals), "lab remarks are encrypted")
-v = raw("SELECT diagnosis, treatment, notes FROM visit_records WHERE patient_id=%s", (ruid,))
-check(v and all(fieldcrypt.is_encrypted(x["diagnosis"]) for x in v), "visit records are encrypted")  # one treatment was changed by hand above
-h = raw("SELECT reporter_name, text FROM reported_history")
-check(h and all(fieldcrypt.is_encrypted(x["text"]) and fieldcrypt.is_encrypted(x["reporter_name"]) for x in h), "reported history is encrypted")
-check(all(fieldcrypt.is_encrypted(x["purpose_note"]) for x in raw("SELECT purpose_note FROM access_requests WHERE purpose_note IS NOT NULL")),
-      "request notes are encrypted")
-check(all(fieldcrypt.is_encrypted(x["reason"]) for x in raw("SELECT reason FROM access_requests WHERE reason IS NOT NULL")),
-      "break-glass reasons are encrypted")
-abha = raw("SELECT abha_number FROM users WHERE abha_number IS NOT NULL")
-check(abha and all(fieldcrypt.is_encrypted(x["abha_number"]) for x in abha), "ABHA numbers are encrypted")
 html = cr.get("/record").get_data(as_text=True)
 check("Penicillin" in html and "enc1:" not in html, "the record page shows the decrypted text")
 check("Penicillin" in cr.get("/export/everything.json").get_data(as_text=True), "the JSON copy is decrypted")
@@ -1002,6 +722,17 @@ login(cp, "twostep", "Step1234x")
 check("Set up two-step sign-in" in cp.get("/profile").get_data(as_text=True), "profile offers two-step sign-in")
 
 
+import twofactor  # noqa: E402
+
+
+def fresh_code(username, table, secret):
+    """The current authenticator code, after forgetting the last used one (codes work once)."""
+    with app.app_context():
+        dbm.execute(f"UPDATE {table} SET totp_last_step = NULL WHERE username = %s", (username,))
+        dbm.commit()
+    return twofactor.totp(secret)
+
+
 def ppost(cl, url, data, follow=True):
     return cl.post(url, data=dict({"csrf_token": token(cl, url)}, **data), follow_redirects=follow)
 
@@ -1023,7 +754,7 @@ def start_login(user="twostep", pw="Step1234x"):
 
 cq, r = start_login()
 check(r.headers["Location"].endswith("/login/code"), "login asks for the code after the password")
-check(cq.get("/dashboard").status_code == 302 and cq.get("/locker").status_code == 302, "the password alone opens nothing")
+check(cq.get("/dashboard").status_code == 302 and cq.get("/record").status_code == 302, "the password alone opens nothing")
 code_now = fresh_code("twostep", "users", p_secret)
 ppost(cq, "/login/code", {"code": code_now})
 check(cq.get("/dashboard").status_code == 200, "the right code finishes the login")
@@ -1085,7 +816,7 @@ check("tick the box" in creg.post("/register", data=regdata).get_data(as_text=Tr
       "registration needs agreement to the privacy notice")
 tuid = sql("SELECT user_id FROM users WHERE username='twostep'")[0]["user_id"]
 cons = sql("SELECT purpose, action, notice_version FROM consent_records WHERE user_id=%s ORDER BY consent_id", (tuid,))
-check([(c["purpose"], c["action"]) for c in cons][:2] == [("ACCOUNT", "GIVEN"), ("MEDILOCKER", "GIVEN")] and cons[0]["notice_version"] == PRIV.NOTICE_VERSION,
+check([(c["purpose"], c["action"]) for c in cons][:1] == [("ACCOUNT", "GIVEN")] and cons[0]["notice_version"] == PRIV.NOTICE_VERSION,
       "registration records consent with the notice version")
 # a changed notice is shown once
 with app.app_context():
@@ -1105,84 +836,40 @@ ppost(cq6, "/profile", {"action": "email", "email": "tara@example.com"})
 rem = [c["action"] for c in sql("SELECT action FROM consent_records WHERE user_id=%s AND purpose='REMINDERS' ORDER BY consent_id", (tuid,))]
 check(rem == ["GIVEN", "WITHDRAWN"], "switching reminders on and off is recorded as consent given and withdrawn")
 
-# ---- DPDP: withdrawing MediLocker consent
-nurse2 = staff("demo_nurse")   # the first nurse client was logged out by the idle test
-t_locker = sql("SELECT locker_id FROM users WHERE user_id=%s", (tuid,))[0]["locker_id"]
-r = spost(nurse2, "/hospital/request", {"locker": t_locker, "purpose": "consultation", "sections": ["labs"], "hours": "24"}, follow=False)
-treq1 = int(r.headers["Location"].rsplit("/", 1)[1])
-ppost(cq6, "/locker", {"action": "approve", "id": str(treq1)})
-check(doc.get(f"/hospital/patient/{treq1}").status_code == 200, "a hospital has open access to Tara's record")
-r = spost(nurse2, "/hospital/request", {"locker": t_locker, "purpose": "followup", "hours": "2"}, follow=False)
-treq2 = int(r.headers["Location"].rsplit("/", 1)[1])
-check("not correct" in ppost(cq6, "/rights", {"action": "locker_off", "current_password": "nope"}).get_data(as_text=True),
-      "switching MediLocker off needs the password")
-ppost(cq6, "/rights", {"action": "locker_off", "current_password": "Step1234x"})
-st = {r["request_id"]: r["status"] for r in sql("SELECT request_id, status FROM access_requests WHERE patient_id=%s", (tuid,))}
-check(st[treq1] == "REVOKED" and st[treq2] == "DENIED", "withdrawing MediLocker consent ends open access and cancels waiting requests")
-check(doc.get(f"/hospital/patient/{treq1}").status_code == 302, "the hospital loses access at once")
-check("No MediLocker has this number" in spost(desk, "/hospital/find", {"locker": t_locker}).get_data(as_text=True),
-      "a switched-off locker can't be found")
-check("No MediLocker has this number" in spost(doc, "/hospital/emergency", dict(eg, locker=t_locker, second_code=fresh_code("demo_nurse"))).get_data(as_text=True),
-      "and emergency access is not possible")
-check("switched off" in cq6.get("/locker").get_data(as_text=True), "the locker page says MediLocker is off")
-check("Tick the box" in ppost(cq6, "/rights", {"action": "locker_on"}).get_data(as_text=True), "switching it on again needs agreement")
-ppost(cq6, "/rights", {"action": "locker_on", "consent": "yes"})
-ml = [c["action"] for c in sql("SELECT action FROM consent_records WHERE user_id=%s AND purpose='MEDILOCKER' ORDER BY consent_id", (tuid,))]
-check(ml == ["GIVEN", "WITHDRAWN", "GIVEN"], "every MediLocker consent change is recorded")
-check("R***" not in spost(desk, "/hospital/find", {"locker": t_locker}).get_data(as_text=True)
-      and "T***" in spost(desk, "/hospital/find", {"locker": t_locker}).get_data(as_text=True), "found again once switched on")
-
-# ---- DPDP: nominee
-ppost(cq6, "/locker", {"action": "invite", "locker": a_locker, "relationship": "Friend"})
-tlink = sql("SELECT link_id FROM guardian_links WHERE patient_id=%s", (tuid,))[0]["link_id"]
-check("Choose one of your guardians" in ppost(cq6, "/rights", {"action": "nominee", "link_id": str(tlink)}).get_data(as_text=True),
-      "a nominee must be an active guardian (not just invited)")
-c5.post("/locker", data={"csrf_token": token(c5, "/locker"), "action": "accept_link", "id": str(tlink)})
-ppost(cq6, "/rights", {"action": "nominee", "link_id": str(tlink)})
-check(sql("SELECT nominee_link_id FROM users WHERE user_id=%s", (tuid,))[0]["nominee_link_id"] == tlink, "nominee saved")
-check("Choose one of your guardians" in ppost(cq6, "/rights", {"action": "nominee", "link_id": "999999"}).get_data(as_text=True),
-      "someone else's link can't be the nominee")
-
 # ---- DPDP: grievances
 gr_out = len(glob.glob(os.path.join(mailer.OUTBOX, "*.eml")))
 check("at least 20" in ppost(cq6, "/rights", {"action": "grievance", "category": "ACCESS", "text": "short"}).get_data(as_text=True),
       "a grievance needs a description")
-html = ppost(cq6, "/rights", {"action": "grievance", "category": "MEDILOCKER", "text": "I did not expect the desk to request my labs."}).get_data(as_text=True)
+html = ppost(cq6, "/rights", {"action": "grievance", "category": "ACCESS", "text": "I did not expect my old results to be in the download."}).get_data(as_text=True)
 gref = re.search(r"Grievance (G-[A-Z0-9]{8}) received", html).group(1)
 check(gref in html and "answer due by" in html, "grievance gets a reference number and a reply-by date")
 check(fieldcrypt.is_encrypted(raw("SELECT text FROM grievances WHERE ref=%s", (gref,))[0]["text"]), "grievance text is stored encrypted")
 check(len(glob.glob(os.path.join(mailer.OUTBOX, "*.eml"))) == gr_out + 1, "the grievance officer is emailed")
 import grievances  # noqa: E402
-check(grievances.main(["list"]) == 0 and grievances.main(["reply", gref, "We checked: the desk asked because you came for a consultation."]) == 0,
+check(grievances.main(["list"]) == 0 and grievances.main(["reply", gref, "We checked: the download holds every result you saved."]) == 0,
       "grievances.py lists and answers")
 html = cq6.get("/rights").get_data(as_text=True)
-check("Answered" in html and "We checked: the desk asked" in html, "the answer appears on the person's rights page")
+check("Answered" in html and "We checked: the download holds" in html, "the answer appears on the person's rights page")
 
 # ---- DPDP: the full download
 import json as _json  # noqa: E402
 r = cq6.get("/export/everything.json")
 dump = _json.loads(r.get_data(as_text=True))
 check(r.headers["Content-Disposition"].startswith("attachment") and dump["account"]["username"] == "twostep"
-      and dump["medilocker"]["requests"] and dump["consent_records"] and dump["grievances"], "download everything includes MediLocker, consents and grievances")
+      and "medilocker" not in dump and dump["consent_records"] and dump["grievances"], "download everything includes consents and grievances")
 check("enc1:" not in r.get_data(as_text=True) and "Step1234x" not in r.get_data(as_text=True) and "password_hash" not in r.get_data(as_text=True),
       "the download is decrypted and holds no password hash")
 
-# ---- DPDP: delete keeps the access log a year without identity, then purge
-logs_before = len(sql("SELECT 1 FROM access_log WHERE patient_id=%s", (tuid,)))
+# ---- DPDP: delete, then purge old records
 ppost(cq6, "/profile", {"action": "delete", "current_password": "Step1234x", "confirm_text": "DELETE"})
-arch = raw("SELECT * FROM access_log_archive")
-check(logs_before > 0 and len(arch) == logs_before, "after account delete the access log is kept in the archive")
-check(all(len(a["subject_hash"]) == 64 and "user_id" not in a and "patient_id" not in a for a in arch), "without the person's identity")
 check(not sql("SELECT 1 FROM consent_records WHERE user_id=%s", (tuid,)) and sql("SELECT user_id FROM grievances WHERE ref=%s", (gref,))[0]["user_id"] is None,
       "consent records go, the grievance stays without the account")
-check(sql("SELECT nominee_link_id FROM users WHERE user_id=%s", (tuid,)) == [], "account and nominee link gone")
+check(sql("SELECT 1 FROM users WHERE user_id=%s", (tuid,)) == [], "the account is gone")
 import purge_old_logs  # noqa: E402
 with app.app_context():
-    dbm.execute("UPDATE access_log_archive SET at = %s WHERE archive_id = %s", (datetime_mod.datetime.now() - datetime_mod.timedelta(days=400), arch[0]["archive_id"]))
     dbm.execute("INSERT INTO rate_events (bucket, ip_hash, at) VALUES ('login', 'x', %s)", (datetime_mod.datetime.now() - datetime_mod.timedelta(days=5),))
     dbm.commit()
 purge_old_logs.main([])
-check(len(raw("SELECT 1 FROM access_log_archive")) == logs_before - 1, "purge deletes archived log rows older than a year, keeps newer ones")
 check(not raw("SELECT 1 FROM rate_events WHERE ip_hash = 'x'"), "purge deletes old sign-in limit records")
 
 # ---- limits per address
@@ -1204,15 +891,9 @@ for i in range(6):
                                         "activity_level": "Light", "height_cm": "", "weight_kg": "", "consent": "yes"},
                      follow_redirects=True).get_data(as_text=True)
 check("Too many attempts" in html and len(sql("SELECT 1 FROM users WHERE username LIKE 'bulk%%'")) == 5, "at most 5 new accounts an hour from one address")
-sspray = app.test_client()
-sspray.environ_base["REMOTE_ADDR"] = "10.9.9.7"
-for i in range(20):
-    sspray.post("/hospital/login", data={"csrf_token": token(sspray, "/hospital/login"), "hospital_code": "DEMOCITY", "username": f"x{i}", "password": "x"})
-check("Too many attempts" in sspray.post("/hospital/login", data={"csrf_token": token(sspray, "/hospital/login"), "hospital_code": "DEMOCITY",
-                                                                   "username": "demo_doctor", "password": "Demo1234"}).get_data(as_text=True),
-      "staff logins are limited per address too")
-
 # ---- new-device sign-in email
+with app.app_context():
+    dbm.execute("UPDATE users SET email='ravi.demo@example.com', email_verified=1 WHERE user_id=%s", (ruid,)); dbm.commit()
 dev_before = len(glob.glob(os.path.join(mailer.OUTBOX, "*.eml")))
 nd = app.test_client()
 login(nd, "demo_ravi")
@@ -1222,17 +903,6 @@ nd.post("/logout", data={"csrf_token": token(nd, "/dashboard")})
 login(nd, "demo_ravi")
 check(len(glob.glob(os.path.join(mailer.OUTBOX, "*.eml"))) == dev_before + 1, "the same browser again: no email")
 check(all(len(r["token_hash"]) == 64 for r in raw("SELECT token_hash FROM user_devices")), "only a hash of the browser marker is stored")
-
-# ---- staff watch list on the admin's review page
-import locker_logic as LL2  # noqa: E402
-old_limits = LL2.WATCH_PATIENTS_PER_DAY, LL2.WATCH_EMERGENCIES_PER_WEEK
-hadmin2 = staff("demo_admin")
-check("Nothing unusual" in hadmin2.get("/hospital/reviews").get_data(as_text=True), "watch list is empty with normal use")
-LL2.WATCH_PATIENTS_PER_DAY, LL2.WATCH_EMERGENCIES_PER_WEEK = 0, 0
-html = hadmin2.get("/hospital/reviews").get_data(as_text=True)
-check("different patients on" in html and "emergency accesses in the last 7 days" in html, "unusual use is listed for the admin")
-LL2.WATCH_PATIENTS_PER_DAY, LL2.WATCH_EMERGENCIES_PER_WEEK = old_limits
-check("Two-step" in hadmin2.get("/hospital/staff").get_data(as_text=True), "the admin sees who has two-step sign-in")
 
 # ====================================================================== version 4.2: standards (LOINC, ICD-10, FHIR, ABDM)
 import io as _io  # noqa: E402
@@ -1247,11 +917,10 @@ rec({"action": "add_condition", "name": "Gout"})
 codes = {c["name"]: c["icd10_code"] for c in sql("SELECT name, icd10_code FROM conditions WHERE user_id=%s", (ruid,))}
 check(codes.get("Asthma") == "J45.9" and codes.get("Gout") == "M10.9", "a chosen code is saved, and a listed name brings its code")
 check('title="ICD-10 code">J45.9<' in c9.get("/record").get_data(as_text=True), "the code is shown on the record page")
-# ---- ABHA address
-check("@abdm" in rec({"action": "abha", "abha": "", "abha_address": "ravi@gmail.com"}, "/locker"), "an ABHA address must end in @abdm")
-rec({"action": "abha", "abha": "91 1234 5678 9012", "abha_address": "Ravi.Demo@abdm"}, "/locker")
-check(fieldcrypt.is_encrypted(raw("SELECT abha_address FROM users WHERE user_id=%s", (ruid,))[0]["abha_address"])
-      and sql("SELECT abha_address FROM users WHERE user_id=%s", (ruid,))[0]["abha_address"] == "ravi.demo@abdm", "ABHA address saved, encrypted")
+# ---- ABHA is gone (version 6.0)
+check("ABHA" not in c9.get("/profile").get_data(as_text=True), "Profile has no ABHA section")
+check(c9.post("/profile", data={"csrf_token": token(c9, "/profile"), "action": "abha", "abha": "91123456789012"}).status_code == 400,
+      "the old ABHA action is gone")
 # ---- patient's FHIR download
 r = c9.get("/export/fhir.json")
 fb = __import__("json").loads(r.get_data(as_text=True))
@@ -1259,64 +928,10 @@ body = r.get_data(as_text=True)
 check(r.mimetype == "application/fhir+json" and r.headers["Content-Disposition"].startswith("attachment"), "FHIR download is a file")
 check(problems_in(fb) == [], "the patient's FHIR file is valid FHIR")
 kinds = {e["resource"]["resourceType"] for e in fb["entry"]}
-check({"Patient", "Observation", "Condition", "AllergyIntolerance", "MedicationStatement", "Composition"} <= kinds, "it holds results, conditions, allergies, medicines and visits")
-check('"code": "1558-6"' in body and '"code": "J45.9"' in body and "ravi.demo@abdm" in body, "with LOINC and ICD-10 codes and the ABHA address")
+check({"Patient", "Observation", "Condition", "AllergyIntolerance", "MedicationStatement"} <= kinds and "Composition" not in kinds,
+      "it holds results, conditions, allergies and medicines")
+check('"code": "1558-6"' in body and '"code": "J45.9"' in body and "abdm" not in body, "with LOINC and ICD-10 codes, and no ABHA")
 check("enc1:" not in body and "password" not in body, "decrypted, and no secrets")
-# ---- hospital: visit with an ICD-10 code, scoped FHIR download, consent record
-nurse3 = staff("demo_nurse")
-r = spost(nurse3, "/hospital/request", {"locker": r_locker, "purpose": "consultation", "sections": ["labs"], "hours": "2"}, follow=False)
-req42 = int(r.headers["Location"].rsplit("/", 1)[1])
-c9.post("/locker", data={"csrf_token": token(c9, "/locker"), "action": "approve", "id": str(req42)})
-doc42 = staff("demo_doctor")
-html = doc42.get(f"/hospital/patient/{req42}?section=labs").get_data(as_text=True)
-check('title="LOINC code">1558-6<' in html, "LOINC codes are shown in the hospital's lab view")
-check("not an ICD-10" in spost(doc42, f"/hospital/patient/{req42}/visit", {"visit_date": today.isoformat(), "diagnosis": "Wheeze", "icd10_code": "asthma"},
-                               page=f"/hospital/patient/{req42}").get_data(as_text=True), "a malformed visit code is refused")
-spost(doc42, f"/hospital/patient/{req42}/visit", {"visit_date": today.isoformat(), "diagnosis": "Asthma review", "icd10_code": "j45.9",
-                                                   "treatment": "Inhaler as needed"}, page=f"/hospital/patient/{req42}")
-vrow = sql("SELECT * FROM visit_records WHERE patient_id=%s AND icd10_code='J45.9'", (ruid,))
-check(len(vrow) == 1 and LL.seal_ok(vrow[0], app.secret_key), "the visit is saved with its code and sealed (the code is in the seal)")
-with app.app_context():
-    dbm.execute("UPDATE visit_records SET icd10_code='J44.9' WHERE visit_id=%s", (vrow[0]["visit_id"],))
-    dbm.commit()
-check(not LL.seal_ok(sql("SELECT * FROM visit_records WHERE visit_id=%s", (vrow[0]["visit_id"],))[0], app.secret_key), "changing the code breaks the seal")
-with app.app_context():
-    dbm.execute("UPDATE visit_records SET icd10_code='J45.9' WHERE visit_id=%s", (vrow[0]["visit_id"],))
-    dbm.commit()
-seeded = [v for v in sql("SELECT * FROM visit_records WHERE patient_id=%s AND icd10_code='I10'", (ruid,))]
-check(seeded and all(LL.seal_ok(v, app.secret_key) for v in seeded), "the demo visit (coded I10) is sealed correctly")
-before = len(sql("SELECT 1 FROM access_log WHERE request_id=%s AND section='export:fhir'", (req42,)))
-r = doc42.get(f"/hospital/patient/{req42}/fhir.json")
-sb = __import__("json").loads(r.get_data(as_text=True))
-skinds = {e["resource"]["resourceType"] for e in sb["entry"]}
-check(r.status_code == 200 and problems_in(sb) == [], "the hospital's FHIR file is valid")
-check("Observation" in skinds and "Composition" not in skinds and "MedicationStatement" in skinds,
-      "it holds only the approved sections (summary and labs, not hospital records)")
-check(len(sql("SELECT 1 FROM access_log WHERE request_id=%s AND section='export:fhir'", (req42,))) == before + 1, "the download is in the access log")
-check("downloaded the approved parts" in c9.get("/locker").get_data(as_text=True), "and the patient sees it")
-check(desk.get(f"/hospital/patient/{req42}/fhir.json").status_code == 403, "desk staff can't download")
-check(odoc.get(f"/hospital/patient/{req42}/fhir.json").status_code == 404, "another hospital can't download")
-art = __import__("json").loads(c9.get(f"/locker/requests/{req42}/consent.json").get_data(as_text=True))
-check(art["status"] == "GRANTED" and art["purpose"]["code"] == "CAREMGT" and art["patient"]["id"] == "ravi.demo@abdm"
-      and "DiagnosticReport" in art["hiTypes"], "the patient sees the request as an ABDM consent record")
-cp_other = patient_client("newuser2")
-check(cp_other.get(f"/locker/requests/{req42}/consent.json").status_code == 404, "someone else can't see that consent record")
-check(doc42.get(f"/hospital/requests/{req42}/consent.json").status_code == 200 and odoc.get(f"/hospital/requests/{req42}/consent.json").status_code == 404,
-      "the hospital sees its own consent records only")
-c9.post("/locker", data={"csrf_token": token(c9, "/locker"), "action": "revoke", "id": str(req42)})
-check(doc42.get(f"/hospital/patient/{req42}/fhir.json").status_code == 302, "no download after the patient ends access")
-# ---- admin: HFR and HPR IDs
-hadm42 = staff("demo_admin")
-check("IN followed by 10 digits" in spost(hadm42, "/hospital/staff", {"action": "hfr", "hfr_id": "123"}, page="/hospital/staff").get_data(as_text=True), "a bad HFR ID is refused")
-spost(hadm42, "/hospital/staff", {"action": "hfr", "hfr_id": "in2910000123"}, page="/hospital/staff")
-check(sql("SELECT hfr_id FROM hospitals WHERE hospital_code='DEMOCITY'")[0]["hfr_id"] == "IN2910000123", "the admin saves the hospital's HFR ID")
-did = sql("SELECT staff_id FROM staff WHERE username='demo_doctor'")[0]["staff_id"]
-spost(hadm42, "/hospital/staff", {"action": "hpr", "id": str(did), "hpr_id": "71123456789012"}, page="/hospital/staff")
-check(sql("SELECT hpr_id FROM staff WHERE staff_id=%s", (did,))[0]["hpr_id"] == "71123456789012", "the admin saves a doctor's HPR ID")
-check("HPR ID is 14 digits" in spost(hadm42, "/hospital/staff", {"action": "add", "username": "hpr_bad", "name": "X", "role": "DOCTOR", "hpr_id": "12"},
-                                     page="/hospital/staff").get_data(as_text=True), "a bad HPR ID is refused")
-art = __import__("json").loads(doc42.get(f"/hospital/requests/{req42}/consent.json").get_data(as_text=True))
-check(art["hiu"]["id"] == "IN2910000123", "consent records name the hospital by its HFR ID")
 # ---- FHIR import into the lab report form
 ci = app.test_client()
 login(ci, pw="Reset1234")
@@ -1364,46 +979,12 @@ vpost("/health/lab-report", {"test_date": d6, "v-3": "128/82", "v-32": "5.2", "u
 lr = {r["test_id"]: float(r["val"]) for r in sql("SELECT test_id, `value` AS val FROM health_records WHERE user_id=%s AND test_date=%s", (ruid, d6))}
 check(lr.get(3) == 128 and lr.get(4) == 82 and lr.get(32) == 201, "the lab report form takes 128/82 and cholesterol in mmol/L")
 
-# ---- private records: hidden from hospitals unless the patient allows them
-hbp = find(sql("SELECT condition_id, name FROM conditions WHERE user_id=%s", (ruid,)), name="High blood pressure")["condition_id"]
-vpost("/record", {"action": "private_condition", "id": str(hbp)})
-check(sql("SELECT is_sensitive FROM conditions WHERE condition_id=%s", (hbp,))[0]["is_sensitive"], "a condition can be marked private")
-check("Private" in cv.get("/record").get_data(as_text=True), "and shows a Private label")
-vpost("/record", {"action": "add_medicine", "name": "Sertraline", "kind": "MEDICINE", "private": "1", "dose_times": ["morning", "night"]})
-sert = find(sql("SELECT medication_id, name, is_sensitive, dose_times FROM medications WHERE user_id=%s", (ruid,)), name="Sertraline")
-check(sert["is_sensitive"] and sert["dose_times"] == "morning,night", "a medicine can be private, with its dose times")
-nurse5 = staff("demo_nurse")
-doc5 = staff("demo_doctor")
-
-
-def new_request(sections, private=False):
-    r = spost(nurse5, "/hospital/request", {"locker": r_locker, "purpose": "consultation", "sections": sections, "hours": "2"}, follow=False)
-    rid = int(r.headers["Location"].rsplit("/", 1)[1])
-    data = {"action": "approve", "id": str(rid)}
-    if private:
-        data["private"] = "1"
-    vpost("/locker", data)
-    return rid
-
-
-rq_a = new_request(["history", "labs"])
-html = doc5.get(f"/hospital/patient/{rq_a}").get_data(as_text=True) + doc5.get(f"/hospital/patient/{rq_a}?section=history").get_data(as_text=True)
-check("High blood pressure" not in html and "Sertraline" not in html and "Amlodipine" in html, "private records are hidden from the hospital")
-fb5 = doc5.get(f"/hospital/patient/{rq_a}/fhir.json").get_data(as_text=True)
-check("High blood pressure" not in fb5 and "Sertraline" not in fb5, "and left out of the hospital's FHIR file")
-check('class="spark"' in doc5.get(f"/hospital/patient/{rq_a}?section=labs").get_data(as_text=True), "the hospital's lab view has trend lines")
-spost(doc5, f"/hospital/patient/{rq_a}/reuse", {"test_id": "32"}, page=f"/hospital/patient/{rq_a}?section=labs")
-spost(doc5, f"/hospital/patient/{rq_a}/reuse", {"test_id": "32"}, page=f"/hospital/patient/{rq_a}?section=labs")
-check(len(sql("SELECT 1 FROM result_reuse WHERE request_id=%s", (rq_a,))) == 1, "'used, no repeat test' is counted once per test")
-check(spost(doc5, f"/hospital/patient/{rq_a}/reuse", {"test_id": "999"}, page=f"/hospital/patient/{rq_a}").status_code == 400, "only a real result can be marked used")
-rq_b = new_request(["history"], private=True)
-html = doc5.get(f"/hospital/patient/{rq_b}?section=history").get_data(as_text=True)
-check("High blood pressure" in html and "Sertraline" in html and "chose to also show records they marked private" in html,
-      "the patient can allow private records for one visit")
-check("sensitive" in sql("SELECT scopes FROM access_requests WHERE request_id=%s", (rq_b,))[0]["scopes"]
-      and ">Sensitive<" not in html, "that is stored with the request, without an extra tab")
-
-# ---- family profiles and children's lockers
+# ---- no "private" mark any more: everything in the record goes into the doctor's report
+check("private" not in cv.get("/record").get_data(as_text=True).lower(), "My record has no private option")
+check(cv.post("/record", data={"csrf_token": token(cv, "/record"), "action": "private_condition", "id": "1"}).status_code == 400,
+      "the old private action is gone")
+vpost("/record", {"action": "add_medicine", "name": "Sertraline", "kind": "MEDICINE"})
+# ---- family profiles
 cf = patient_client("famparent", "Family1234x")
 fuid = sql("SELECT user_id FROM users WHERE username='famparent'")[0]["user_id"]
 check(cf.get("/family").status_code == 200, "the Family page opens")
@@ -1413,32 +994,22 @@ check("under 18" in vpost("/family/add", {"name": "Old Kid", "date_of_birth": da
 check("Tick the box" in vpost("/family/add", {"name": "Meera", "date_of_birth": kid_dob, "gender": "FEMALE"}, cl=cf).get_data(as_text=True),
       "adding a child needs the parent's consent")
 html = vpost("/family/add", {"name": "Meera", "date_of_birth": kid_dob, "gender": "FEMALE", "consent": "yes"}, cl=cf).get_data(as_text=True)
-kid = sql("SELECT user_id, username, locker_id, managed_by FROM users WHERE managed_by=%s", (fuid,))[0]
-check(kid["locker_id"] and kid["managed_by"] == fuid and "looking after <b>Meera</b>" in html, "the child gets a profile, a MediLocker number, and the parent switches to it")
+kid = sql("SELECT user_id, username, managed_by FROM users WHERE managed_by=%s", (fuid,))[0]
+check(kid["managed_by"] == fuid and "looking after <b>Meera</b>" in html, "the child gets a profile, and the parent switches to it")
 cons = sql("SELECT purpose, given_by_user_id FROM consent_records WHERE user_id=%s", (kid["user_id"],))
-check(len(cons) == 2 and all(c["given_by_user_id"] == fuid for c in cons), "the parent's consent is recorded for the child")
-check(sql("SELECT relationship, status FROM guardian_links WHERE patient_id=%s AND guardian_user_id=%s", (kid["user_id"], fuid))[0]["status"] == "ACTIVE",
-      "the parent is the child's guardian")
+check(len(cons) == 1 and cons[0]["given_by_user_id"] == fuid, "the parent's consent is recorded for the child")
 vpost("/health", {"test_id": "7", "value": "11.5", "test_date": (today - timedelta(days=1)).isoformat()}, cl=cf)
 check(sql("SELECT 1 FROM health_records WHERE user_id=%s AND test_id=7", (kid["user_id"],)) and
       not sql("SELECT 1 FROM health_records WHERE user_id=%s AND test_id=7", (fuid,)), "a result added while looking after the child goes to the child")
 check("No range" in cf.get("/health").get_data(as_text=True) or "NO RANGE" in cf.get("/health").get_data(as_text=True), "adult ranges are not used for a child")
-check("Check-ups for children" in cf.get("/checkups").get_data(as_text=True), "the check-ups page says adult plans don't apply")
+check("1. Doctor visits" in cf.get("/checkups").get_data(as_text=True), "the check-ups page opens for the child")
 check("Family1234x" not in cf.get("/profile").get_data(as_text=True) and "famparent" in cf.get("/profile").get_data(as_text=True),
       "Profile stays the parent's own account while looking after the child")
 c_login = app.test_client()
 check("Invalid" in c_login.post("/login", data={"csrf_token": token(c_login, "/login"), "username": kid["username"], "password": "x"}).get_data(as_text=True),
       "a child's profile can't sign in")
-# a hospital request for the child comes to the parent
-nurseF = staff("demo_nurse")
-r = spost(nurseF, "/hospital/request", {"locker": kid["locker_id"], "purpose": "consultation", "sections": ["labs"], "hours": "2"}, follow=False)
-kreq = int(r.headers["Location"].rsplit("/", 1)[1])
-vpost("/family/switch", {"id": "me"}, cl=cf)
-check("Meera" in cf.get("/locker").get_data(as_text=True), "the parent sees the child's request on their own MediLocker page")
-vpost("/locker", {"action": "approve", "id": str(kreq)}, cl=cf)
-check(sql("SELECT status, decided_by_user_id FROM access_requests WHERE request_id=%s", (kreq,))[0]["decided_by_user_id"] == fuid,
-      "the parent approves it, recorded as the parent")
 # someone else's child: not reachable
+vpost("/family/switch", {"id": "me"}, cl=cf)
 check(vpost("/family/switch", {"id": str(kid["user_id"])}).status_code == 404, "another account can't switch to someone's child")
 with cv.session_transaction() as sess:
     sess["acting_for"] = kid["user_id"]
@@ -1459,7 +1030,7 @@ cy.post("/claim", data={"csrf_token": token(cy, "/claim"), "code": hcode.lower()
                         "confirm_password": "Meera1234x", "consent": "yes"}, follow_redirects=True)
 row = sql("SELECT username, managed_by, handover_hash FROM users WHERE user_id=%s", (kid["user_id"],))[0]
 check(row["username"] == "meera18" and row["managed_by"] is None and row["handover_hash"] is None, "at 18 the young person claims the profile")
-check(not sql("SELECT 1 FROM guardian_links WHERE patient_id=%s AND guardian_user_id=%s", (kid["user_id"], fuid)), "and the parent's link ends")
+check(not sql("SELECT 1 FROM users WHERE user_id=%s AND managed_by=%s", (kid["user_id"], fuid)), "and the parent no longer keeps it")
 check(login(app.test_client(), "meera18", "Meera1234x").status_code == 302, "they log in with their own password")
 cy2 = app.test_client()
 check("not right" in cy2.post("/claim", data={"csrf_token": token(cy2, "/claim"), "code": hcode, "username": "meera19", "password": "Meera1234x",
@@ -1489,29 +1060,102 @@ r = cv.post("/documents", data={"csrf_token": token(cv, "/documents"), "action":
 check("Only PDF, JPG and PNG" in r.get_data(as_text=True), "a file that is not really a PDF or picture is refused, whatever its name")
 check(c9.get(f"/documents/{doc[0]['document_id']}").status_code in (200, 404), "(setup)")
 check(cf.get(f"/documents/{doc[0]['document_id']}").status_code == 404, "someone else can't download it")
-rq_d = new_request(["documents"])
-html = doc5.get(f"/hospital/patient/{rq_d}?section=documents").get_data(as_text=True)
-check("Discharge summary, City Care" in html, "a hospital sees documents when the request includes them")
-r = doc5.get(f"/hospital/patient/{rq_d}/doc/{doc[0]['document_id']}")
-check(r.data == pdf and sql("SELECT 1 FROM access_log WHERE request_id=%s AND section='document'", (rq_d,)), "the hospital download is logged")
-check(doc5.get(f"/hospital/patient/{rq_a}/doc/{doc[0]['document_id']}").status_code == 403, "not through a request without documents")
 fbd = __import__("json").loads(cv.get("/export/fhir.json").get_data(as_text=True))
 check(any(e["resource"]["resourceType"] == "DocumentReference" for e in fbd["entry"]) and problems_in(fbd) == [], "documents appear in the FHIR file, still valid")
-vpost("/documents", {"action": "private", "id": str(doc[0]["document_id"])})
-check("Discharge summary" not in doc5.get(f"/hospital/patient/{rq_d}?section=documents").get_data(as_text=True)
-      and doc5.get(f"/hospital/patient/{rq_d}/doc/{doc[0]['document_id']}").status_code == 404, "a private document is hidden from the hospital")
-vpost("/documents", {"action": "private", "id": str(doc[0]["document_id"])})
+check("private" not in cv.get("/documents").get_data(as_text=True).lower(), "Documents have no private option")
+check(cv.post("/documents", data={"csrf_token": token(cv, "/documents"), "action": "private", "id": str(doc[0]["document_id"])}).status_code == 400,
+      "the old private document action is gone")
 
-# ---- share with a doctor or carer
+# ---- linked family accounts (version 6.1): request, accept, see each other, unlink
+vpost("/family/switch", {"id": "me"}, cl=cf)
+co = patient_client("linkoutsider")
+def link(data, cl=None):
+    return vpost("/family/link", data, cl=cl)
+html = cv.get("/family").get_data(as_text=True)
+check("Linked family" in html and "Link with a family member" in html, "the Family page has linked family")
+check("No account has that username" in link({"action": "send", "username": "nobody_here", "relation": "Father", "consent": "yes"}).get_data(as_text=True),
+      "an unknown username is refused")
+check("your own username" in link({"action": "send", "username": "demo_ravi", "relation": "Father", "consent": "yes"}).get_data(as_text=True),
+      "you can't link with yourself")
+check("Choose how this person is related" in link({"action": "send", "username": "famparent", "relation": "Boss", "consent": "yes"}).get_data(as_text=True),
+      "the relation must come from the list")
+check("Tick the box" in link({"action": "send", "username": "famparent", "relation": "Brother"}).get_data(as_text=True),
+      "sending needs the consent box")
+check("No account has that username" in link({"action": "send", "username": kid["username"], "relation": "Daughter", "consent": "yes"}).get_data(as_text=True)
+      or not sql("SELECT 1 FROM users WHERE username=%s AND managed_by IS NOT NULL", (kid["username"],)),
+      "a child's profile can't be linked")
+html = link({"action": "send", "username": "famparent", "relation": "Brother", "consent": "yes"}).get_data(as_text=True)
+check("Request sent to @famparent" in html and "Waiting for an answer" in html, "a request is sent and shown as waiting")
+lk = sql("SELECT link_id, status, from_relation FROM family_links WHERE from_user=%s AND to_user=%s", (ruid, fuid))[0]
+check(lk["status"] == "PENDING" and lk["from_relation"] == "Brother", "it is stored as waiting, with the relation")
+check("already linked with this person, or a request is waiting" in link({"action": "send", "username": "famparent", "relation": "Brother", "consent": "yes"}).get_data(as_text=True),
+      "no second request for the same pair")
+check("already linked" in link({"action": "send", "username": "demo_ravi", "relation": "Sister", "consent": "yes"}, cl=cf).get_data(as_text=True),
+      "nor one the other way round")
+check(cv.get(f"/family/linked/{lk['link_id']}").status_code == 404 and cf.get(f"/family/linked/{lk['link_id']}").status_code == 404,
+      "nothing is shared before the request is accepted")
+html = cf.get("/dashboard").get_data(as_text=True)
+check("wants to link accounts with you" in html, "the other person sees the request on Today")
+html = cf.get("/family").get_data(as_text=True)
+check("Requests for you" in html and "says you are their" in html and '<option value="Brother" selected>' in html,
+      "the request shows the relation and suggests the other side's")
+link({"action": "accept", "id": str(lk["link_id"]), "relation": "Sibling"}, cl=co)
+check(sql("SELECT status FROM family_links WHERE link_id=%s", (lk["link_id"],))[0]["status"] == "PENDING", "an outsider can't accept it")
+link({"action": "accept", "id": str(lk["link_id"]), "relation": "Sibling", "consent": "yes"})
+check(sql("SELECT status FROM family_links WHERE link_id=%s", (lk["link_id"],))[0]["status"] == "PENDING", "the sender can't accept their own request")
+link({"action": "accept", "id": str(lk["link_id"]), "relation": "Sibling"}, cl=cf)
+check(sql("SELECT status FROM family_links WHERE link_id=%s", (lk["link_id"],))[0]["status"] == "PENDING", "accepting needs the consent box")
+html = link({"action": "accept", "id": str(lk["link_id"]), "relation": "Brother", "consent": "yes"}, cl=cf).get_data(as_text=True)
+row = sql("SELECT status, to_relation FROM family_links WHERE link_id=%s", (lk["link_id"],))[0]
+check(row["status"] == "ACCEPTED" and row["to_relation"] == "Brother" and "now linked" in html, "the request is accepted with its relation")
+html = cf.get(f"/family/linked/{lk['link_id']}").get_data(as_text=True)
+check("Ravi" in html and "Penicillin" in html and "1. Summary" in html and "Your brother" in html, "the other person sees Ravi's record, read-only")
+check("<form" not in html.split('<main')[1].split('</main>')[0] or 'name="action"' not in html.split('<main')[1].split('</main>')[0],
+      "the linked view has no forms to change anything")
+html = cv.get(f"/family/linked/{lk['link_id']}").get_data(as_text=True)
+check(cv.get(f"/family/linked/{lk['link_id']}").status_code == 200 and "Someone Else" in html, "and Ravi sees theirs: they monitor each other")
+rdoc = sql("SELECT document_id FROM documents WHERE user_id=%s", (ruid,))
+if rdoc:
+    check(cf.get(f"/family/linked/{lk['link_id']}/doc/{rdoc[0]['document_id']}").status_code == 200, "a linked person can open the documents")
+    check(co.get(f"/family/linked/{lk['link_id']}/doc/{rdoc[0]['document_id']}").status_code == 404, "an outsider can't")
+check(co.get(f"/family/linked/{lk['link_id']}").status_code == 404, "an outsider can't open the linked view")
+html = cv.get("/family").get_data(as_text=True)
+check("View record" in html and "your brother" in html and "you are their brother" in html, "both relations show on the Family page")
+check('"family_links"' in cv.get("/export/everything.json").get_data(as_text=True), "links are in the data download")
+link({"action": "remove", "id": str(lk["link_id"])}, cl=co)
+check(sql("SELECT 1 AS x FROM family_links WHERE link_id=%s", (lk["link_id"],)) != [], "an outsider can't unlink")
+html = link({"action": "remove", "id": str(lk["link_id"])}, cl=cf).get_data(as_text=True)
+check(not sql("SELECT 1 AS x FROM family_links WHERE link_id=%s", (lk["link_id"],)) and "no longer linked" in html, "either person can unlink")
+check(cv.get(f"/family/linked/{lk['link_id']}").status_code == 404, "after unlinking, the record is not shared any more")
+link({"action": "send", "username": "famparent", "relation": "Brother", "consent": "yes"})
+lk2 = sql("SELECT link_id FROM family_links WHERE from_user=%s AND to_user=%s", (ruid, fuid))[0]["link_id"]
+link({"action": "decline", "id": str(lk2)}, cl=cf)
+check(not sql("SELECT 1 AS x FROM family_links WHERE link_id=%s", (lk2,)), "a request can be declined")
+import family as FAM
+check([FAM.suggested_relation(r, g) for r, g in (("Wife", "MALE"), ("Mother", "FEMALE"), ("Son", "MALE"), ("Friend", "MALE"), ("Sister", "OTHER"))]
+      == ["Husband", "Daughter", "Father", "Friend", "Sibling"], "the suggested reply follows the relation and the sender's gender")
+link({"action": "send", "username": "famparent", "relation": "Brother", "consent": "yes"})
+lk3 = sql("SELECT link_id FROM family_links WHERE from_user=%s AND to_user=%s", (ruid, fuid))[0]["link_id"]
+link({"action": "cancel", "id": str(lk3)}, cl=cf)
+check(sql("SELECT 1 AS x FROM family_links WHERE link_id=%s", (lk3,)) != [], "only the sender can cancel")
+link({"action": "cancel", "id": str(lk3)})
+check(not sql("SELECT 1 AS x FROM family_links WHERE link_id=%s", (lk3,)), "the sender can cancel a request")
+check(link({"action": "bogus"}).status_code == 400, "an unknown link action is 400")
+
+# ---- share with a doctor: one link to a structured doctor's report
 check("Write who the link is for" in vpost("/share", {"action": "create", "days": "7"}).get_data(as_text=True), "a share link needs a name")
-html = vpost("/share", {"action": "create", "label": "Dr Mehta", "days": "7", "sections": ["labs", "documents"]}).get_data(as_text=True)
+html = vpost("/share", {"action": "create", "label": "Dr Mehta", "days": "7"}).get_data(as_text=True)
 surl = re.search(r'id="share-url">([^<]+)<', html).group(1)
 spath = surl.split("localhost", 1)[-1]
 check(not sql("SELECT 1 FROM share_links WHERE token_hash=%s", (spath.rsplit("/", 1)[1],)), "only a hash of the link is stored")
 anon = app.test_client()
 html = anon.get(spath).get_data(as_text=True)
-check("Ravi" in html and "Penicillin" in html and "Discharge summary" in html and "Total Cholesterol" in html, "the link shows the chosen sections, without logging in")
-check("High blood pressure" not in html and "Sertraline" not in html, "private records are never shared by link")
+check("Ravi" in html and "Penicillin" in html and "Discharge summary" in html and "Total Cholesterol" in html, "the link opens the doctor's report, without logging in")
+check(all(h in html for h in ("1. Summary", "2. Results outside the range", "3. All latest results", "4. Lifestyle, last 30 days", "5. Documents")),
+      "the report has its five sections in order")
+check(html.index("2. Results outside the range") < html.index("3. All latest results") and 'class="spark"' in html,
+      "results outside the range come first, and every result has its trend")
+check("High blood pressure" in html and "Sertraline" in html, "every condition and medicine is in the report")
 check(anon.get(f"{spath}/doc/{doc[0]['document_id']}").data == pdf, "shared documents download")
 check("opened 2 times" in cv.get("/share").get_data(as_text=True), "each opening is shown to the patient")
 lid = sql("SELECT link_id FROM share_links WHERE user_id=%s ORDER BY link_id DESC", (ruid,))[0]["link_id"]
@@ -1573,34 +1217,24 @@ check(bp9 == {3: 131.0, 4: 83.0}, "blood pressure from the phone is saved as res
 evil = b'<?xml version="1.0"?><!DOCTYPE HealthData [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;">]><HealthData>&b;</HealthData>'
 r = cv.post("/lifestyle/import", data={"csrf_token": token(cv, "/lifestyle/import"), "file": (_io.BytesIO(evil), "export.xml")}, content_type="multipart/form-data")
 check("declares XML entities" in r.get_data(as_text=True), "an XML file with entities (a known attack) is refused")
-csvf = f"date,steps,weight_kg\n{(today - timedelta(days=20)).isoformat()},8000,80.5\nnot-a-date,1,1\n".encode()
+csvf = f"date,steps,weight_kg\n{(today - timedelta(days=20)).isoformat()},8000,80.5\n".encode()
 r = cv.post("/lifestyle/import", data={"csrf_token": token(cv, "/lifestyle/import"), "file": (_io.BytesIO(csvf), "steps.csv")}, content_type="multipart/form-data")
-check("1 day" in r.get_data(as_text=True), "a CSV file is read too (bad rows skipped)")
+check("Import these" not in r.get_data(as_text=True), "a CSV file is not read (only an Apple Health export)")
 # tampered confirm payload: impossible values are dropped
 vpost("/lifestyle/import", {"action": "confirm", "payload": '{"%s": {"steps": "9999999", "weight_kg": "5"}}' % (today - timedelta(days=40)).isoformat()})
 check(not sql("SELECT 1 FROM lifestyle_records WHERE user_id=%s AND (steps = 9999999 OR weight_kg = 5)", (ruid,)), "impossible values in a changed preview are ignored")
 
-# ---- medicine chart and today's doses
-html = cv.get("/dashboard").get_data(as_text=True)
-check("Today's medicines" in _html.unescape(html) and "Sertraline" in html, "today's doses show on the dashboard")
-vpost("/medicines/dose", {"id": str(sert["medication_id"]), "slot": "morning"})
-check(sql("SELECT 1 FROM dose_log WHERE medication_id=%s AND slot='morning'", (sert["medication_id"],)), "a dose can be ticked as taken")
-check("1 of " in cv.get("/dashboard").get_data(as_text=True), "and counts towards the last 7 days")
-vpost("/medicines/dose", {"id": str(sert["medication_id"]), "slot": "morning"})
-check(not sql("SELECT 1 FROM dose_log WHERE medication_id=%s AND slot='morning'", (sert["medication_id"],)), "ticking again undoes it")
-check(vpost("/medicines/dose", {"id": str(sert["medication_id"]), "slot": "afternoon"}).status_code == 400, "only the medicine's own times can be ticked")
-check(cf.post("/medicines/dose", data={"csrf_token": token(cf, "/dashboard"), "id": str(sert["medication_id"]), "slot": "night"}).status_code == 400,
-      "nobody else can tick someone's dose")
-html = cv.get("/medicines/chart").get_data(as_text=True)
-check("Sertraline" in html and "Night" in html, "the printable medicine chart lists medicines and times")
+# ---- version 6: what was taken out stays out
+gone = ["/locker", "/locker/card", "/hospital", "/hospital/login", "/medicines/chart", "/leaflet", "/lang"]
+check(all(app.test_client().get(u).status_code == 404 and cv.get(u).status_code == 404 for u in gone),
+      "the hospital pages, the locker, the medicine chart and the leaflet no longer exist")
+check(not [r.rule for r in app.url_map.iter_rules() if "csv" in r.rule.lower()], "there is no CSV download")
+html = cv.get("/record").get_data(as_text=True)
+main = html[html.index('<main'):html.index('</main>')]
+check("<a " not in main, "the conditions and medicines page has no links")
+check(not re.search(r"MediLocker|[Hh]ospital|Medicine chart", cv.get("/dashboard").get_data(as_text=True)), "nothing mentions the hospital side")
 
-# ---- the leaflet, pilot measures, anonymised statistics
-check("Nothing opens without you" in app.test_client().get("/leaflet").get_data(as_text=True), "the English leaflet is public")
-hadmP = staff("demo_admin")
-html = hadmP.get("/hospital/pilot").get_data(as_text=True)
-check("Repeat tests avoided" in html and "Requests to patients" in html, "the hospital admin sees pilot measures")
-check(re.search(r"Repeat tests avoided</span><span class=\"stat-value\">(\d+)", html).group(1) != "0", "repeat tests avoided are counted")
-check(doc5.get("/hospital/pilot").status_code == 403, "only admins see pilot measures")
+# ---- anonymised statistics
 sys.path.insert(0, project)
 import public_stats  # noqa: E402
 rep = public_stats.gather()

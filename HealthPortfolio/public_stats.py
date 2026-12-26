@@ -2,14 +2,12 @@
 
     python public_stats.py                    print the report
     python public_stats.py --html FILE.html   also write it as a page to share
-    python public_stats.py --csv FILE.csv     also write the numbers as a spreadsheet
 
 Only counts and percentages by age band and sex, never a row about one person. Any number below
 SUPPRESS (5) is shown as "<5", and a percentage is only given when at least SUPPRESS people are
 in the group, so a small group can't point to someone. Children's profiles are left out of the
 adult measures. Nothing here leaves the computer unless you send the file.
 """
-import csv
 import html
 import sys
 from collections import Counter, defaultdict
@@ -57,10 +55,10 @@ def pct(part, whole):
     return "too few" if whole < SUPPRESS else f"{round(100 * part / whole)}%"
 
 
-def build(people, conditions, latest, requests, today=None):
+def build(people, conditions, latest, today=None):
     """Pure: the report from plain rows (no database), so it can be tested.
     people: [{user_id, date_of_birth, gender, managed_by}]; conditions: [{user_id, icd10_code, is_active}];
-    latest: {(user_id, test_id): value}; requests: [{kind, status}]."""
+    latest: {(user_id, test_id): value}."""
     today = today or date.today()
     adults = {p["user_id"]: p for p in people if calc_age(p["date_of_birth"], today) >= 18}
     out = {"generated": today.isoformat(), "people": show(len(people)), "adults": show(len(adults)),
@@ -81,18 +79,11 @@ def build(people, conditions, latest, requests, today=None):
         high = [uid for uid in tested if float(latest[(uid, tid)]) >= threshold]
         rows.append([label, show(len(tested)), pct(len(high), len(tested))])
     out["tables"].append(("Latest results of adults who recorded the test", ["Measure", "People tested", "Share at or above"], rows))
-    kinds = Counter((r["kind"], r["status"]) for r in requests)
-    total = len(requests)
-    out["tables"].append(("MediLocker use", ["What", "Count"],
-                          [["Hospital requests", show(total)],
-                           ["approved", show(sum(v for (k, s), v in kinds.items() if s in ("APPROVED", "REVOKED") and k == "REQUEST"))],
-                           ["refused", show(kinds[("REQUEST", "DENIED")])],
-                           ["emergency (break-glass) uses", show(sum(v for (k, _), v in kinds.items() if k == "EMERGENCY"))]]))
     return out
 
 
 def as_text(rep):
-    lines = [f"MediLocker: anonymised statistics ({rep['generated']})",
+    lines = [f"Health Portfolio: anonymised statistics ({rep['generated']})",
              f"People: {rep['people']} ({rep['adults']} adults, {rep['children']} children). Numbers below {SUPPRESS} are shown as <{SUPPRESS}.", ""]
     for title, head, rows in rep["tables"]:
         lines.append(title)
@@ -126,8 +117,7 @@ def gather():
         for r in query("""SELECT user_id, test_id, `value` AS val, test_date FROM health_records
                           WHERE test_id IN (3, 5, 6, 34) ORDER BY test_date, record_id"""):
             latest[(r["user_id"], r["test_id"])] = r["val"]
-        requests = query("SELECT kind, status FROM access_requests")
-    return build(people, conditions, latest, requests)
+    return build(people, conditions, latest)
 
 
 def main(argv):
@@ -136,16 +126,6 @@ def main(argv):
     if "--html" in argv:
         path = argv[argv.index("--html") + 1]
         open(path, "w", encoding="utf-8").write(as_html(rep))
-        print("Wrote", path)
-    if "--csv" in argv:
-        path = argv[argv.index("--csv") + 1]
-        with open(path, "w", newline="", encoding="utf-8") as fh:
-            w = csv.writer(fh)
-            for title, head, rows in rep["tables"]:
-                w.writerow([title])
-                w.writerow(head)
-                w.writerows(rows)
-                w.writerow([])
         print("Wrote", path)
     return 0
 

@@ -3,11 +3,11 @@
 {% block content %}
 <div class="page-head">
   <div>
-    {% if not staff %}<p class="crumbs"><a href="{{ url_for('profile') }}">Profile</a> / Two-step sign-in</p>{% endif %}
+    <p class="crumbs"><a href="{{ url_for('profile') }}">Profile</a> / Two-step sign-in</p>
     <h1>Two-step sign-in</h1>
     <p class="muted">After your password, you also type a 6-digit code from an authenticator app on your phone. Someone who learns
       your password still can't get in. Any free authenticator app works: Google Authenticator, Microsoft Authenticator, Aegis or FreeOTP.
-      {% if staff %}It is required for every hospital account.{% endif %}</p>
+</p>
   </div>
 </div>
 
@@ -54,7 +54,7 @@
 <section class="panel">
   <h2>1. Scan this with your authenticator app</h2>
   <div class="two-step-setup">
-    <div class="locker-qr" aria-hidden="true">{{ qr|safe }}</div>
+    <div class="setup-qr" aria-hidden="true">{{ qr|safe }}</div>
     <div>
       <p>In the app, tap <b>+</b> (add account) and scan the code. Can't scan? Choose "enter a setup key" and type:</p>
       <p class="mono setup-key" id="setup-key">{{ secret }}</p>

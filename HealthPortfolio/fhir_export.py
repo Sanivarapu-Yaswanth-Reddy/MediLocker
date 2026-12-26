@@ -2,9 +2,8 @@
 
 build_bundle() turns plain Python data (dicts from the database, already decrypted) into one FHIR
 Bundle of type "collection": a Patient, an Observation per result (LOINC code, UCUM unit, reference
-range, low/normal/high), Conditions (WHO ICD-10), AllergyIntolerances, MedicationStatements, and for
-each hospital visit an Encounter, the hospital (Organization), the doctor (Practitioner) and an
-outpatient consultation note (Composition). Each resource names the matching profile of the
+range, low/normal/high), Conditions (WHO ICD-10), AllergyIntolerances, MedicationStatements and
+DocumentReferences. Each resource names the matching profile of the
 NRCeS FHIR Implementation Guide for ABDM in meta.profile.
 
 read_observations() goes the other way for imports: from someone else's FHIR Bundle, the lab values
@@ -27,13 +26,8 @@ OBS_CATEGORY = "http://terminology.hl7.org/CodeSystem/observation-category"
 INTERPRETATION = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
 CLINICAL_STATUS = "http://terminology.hl7.org/CodeSystem/condition-clinical"
 ALLERGY_STATUS = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical"
-ENCOUNTER_CLASS = "http://terminology.hl7.org/CodeSystem/v3-ActCode"
 ID_TYPE = "http://terminology.hl7.org/CodeSystem/v2-0203"
-MEDILOCKER_ID = "urn:health-portfolio:medilocker-number"
-ABHA_SYSTEM = "https://healthid.abdm.gov.in"
-HFR_SYSTEM = "https://facility.abdm.gov.in"
-HPR_SYSTEM = "https://doctor.abdm.gov.in"
-OP_CONSULT_TYPE = {"system": SNOMED_SYSTEM, "code": "371530004", "display": "Clinical consultation report"}
+RECORD_ID = "urn:health-portfolio:user"
 INTERP = {"LOW": ("L", "Low"), "NORMAL": ("N", "Normal"), "HIGH": ("H", "High")}
 
 
@@ -70,11 +64,7 @@ def _clean(obj):
 
 def patient_resource(pid, p):
     ids = [{"type": {"coding": [{"system": ID_TYPE, "code": "MR", "display": "Medical record number"}]},
-            "system": MEDILOCKER_ID, "value": p.get("locker_id")}]
-    if p.get("abha_number"):
-        ids.append({"type": {"text": "ABHA number"}, "system": ABHA_SYSTEM, "value": p["abha_number"]})
-    if p.get("abha_address"):
-        ids.append({"type": {"text": "ABHA address"}, "system": ABHA_SYSTEM, "value": p["abha_address"]})
+            "system": RECORD_ID, "value": str(p.get("user_id") or "")}]
     return {"resourceType": "Patient", "id": pid, "meta": {"profile": [NRCES + "Patient"]},
             "identifier": ids, "name": [{"text": p["name"]}],
             "gender": {"MALE": "male", "FEMALE": "female", "OTHER": "other"}.get((p.get("gender") or "").upper(), "unknown"),
@@ -139,45 +129,6 @@ def medication_resource(mid, pid, m, today):
             "dosage": [{"text": dose}] if dose else None}
 
 
-def visit_resources(pid, v, ids):
-    """Organization, Practitioner, Encounter, Condition (the diagnosis) and Composition for one visit."""
-    org_id, prac_id, enc_id, dx_id, comp_id = ids
-    org = {"resourceType": "Organization", "id": org_id, "meta": {"profile": [NRCES + "Organization"]},
-           "name": v["hospital_name"],
-           "identifier": [{"system": HFR_SYSTEM, "value": v["hfr_id"]}] if v.get("hfr_id") else None}
-    prac_ids = []
-    if v.get("hpr_id"):
-        prac_ids.append({"system": HPR_SYSTEM, "value": v["hpr_id"]})
-    if v.get("registration_no"):
-        prac_ids.append({"type": {"coding": [{"system": ID_TYPE, "code": "MD", "display": "Medical License number"}]},
-                         "value": v["registration_no"]})
-    prac = {"resourceType": "Practitioner", "id": prac_id, "meta": {"profile": [NRCES + "Practitioner"]},
-            "identifier": prac_ids, "name": [{"text": v["staff_name"]}]}
-    enc = {"resourceType": "Encounter", "id": enc_id, "meta": {"profile": [NRCES + "Encounter"]},
-           "status": "finished", "class": {"system": ENCOUNTER_CLASS, "code": "AMB", "display": "ambulatory"},
-           "subject": _ref(pid), "period": {"start": _day(v["visit_date"])}, "serviceProvider": _ref(org_id)}
-    dx = condition_resource(dx_id, pid, {"name": v["diagnosis"], "icd10_code": v.get("icd10_code"), "is_active": True,
-                                         "diagnosed_on": v["visit_date"]})
-    dx["encounter"] = _ref(enc_id)
-    sections = [{"title": "Diagnosis", "entry": [_ref(dx_id)], "text": _narrative(v["diagnosis"])}]
-    if v.get("treatment"):
-        sections.append({"title": "Treatment and prescription", "text": _narrative(v["treatment"])})
-    if v.get("notes"):
-        sections.append({"title": "Notes", "text": _narrative(v["notes"])})
-    if v.get("follow_up"):
-        sections.append({"title": "Follow up", "text": _narrative(f"Follow-up on {_day(v['follow_up'])}")})
-    comp = {"resourceType": "Composition", "id": comp_id, "meta": {"profile": [NRCES + "OPConsultRecord"]},
-            "status": "final", "type": {"coding": [OP_CONSULT_TYPE], "text": "Consultation note"},
-            "subject": _ref(pid), "encounter": _ref(enc_id), "date": _day(v.get("created_at") or v["visit_date"]),
-            "author": [_ref(prac_id)], "custodian": _ref(org_id), "title": "Consultation note", "section": sections}
-    return [org, prac, enc, dx, comp]
-
-
-def _narrative(text):
-    from html import escape
-    return {"status": "generated", "div": f'<div xmlns="http://www.w3.org/1999/xhtml">{escape(str(text))}</div>'}
-
-
 def document_resource(did, pid, d):
     """A DocumentReference: what the document is, without the file itself (version 5.0)."""
     return {"resourceType": "DocumentReference", "id": did, "meta": {"profile": [NRCES + "DocumentReference"]},
@@ -187,7 +138,7 @@ def document_resource(did, pid, d):
                                         "creation": _day(d.get("doc_date"))}}]}
 
 
-def build_bundle(patient, results=(), conditions=(), allergies=(), meds=(), visits=(), now=None, seed=None, documents=()):
+def build_bundle(patient, results=(), conditions=(), allergies=(), meds=(), now=None, seed=None, documents=()):
     """One FHIR R4 Bundle (type collection). seed makes the ids repeatable (used in tests)."""
     now = now or datetime.now()
     counter = [0]
@@ -207,8 +158,6 @@ def build_bundle(patient, results=(), conditions=(), allergies=(), meds=(), visi
     today = now.date()
     for m in meds:
         resources.append(medication_resource(new_id("med"), pid, m, today))
-    for v in visits:
-        resources.extend(visit_resources(pid, v, [new_id("visit") for _ in range(5)]))
     for d in documents:
         resources.append(document_resource(new_id("doc"), pid, d))
     bundle = {"resourceType": "Bundle", "id": new_id("bundle"),

@@ -22,13 +22,14 @@ except ImportError:  # on a host there is no config.py: settings come from envir
 
 import mailer  # noqa: E402
 import reminders  # noqa: E402
-from app import (app, checkups_for, current_medications, latest_per_test, stop_token, user_flags,
+from app import (app, current_medications, doctor_visits, stop_token, upcoming_visits,  # noqa: E402
                  user_records)
+from logic import suggested_checkups  # noqa: E402
 from db import commit, execute, query  # noqa: E402
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Send MediLocker reminder emails.")
+    ap = argparse.ArgumentParser(description="Send Health Portfolio reminder emails.")
     ap.add_argument("--dry-run", action="store_true", help="write emails to the outbox folder, change nothing")
     ap.add_argument("--user", help="only this username")
     ap.add_argument("--force", action="store_true", help="ignore the once-a-week limit")
@@ -47,9 +48,9 @@ def main(argv=None):
             if args.user and u["username"].lower() != args.user.lower():
                 continue
             u["gender"] = (u["gender"] or "").upper()
-            plan = checkups_for(u, latest_per_test(user_records(u)), user_flags(u["user_id"]))
-            d = reminders.digest(plan, current_medications(u["user_id"]), today)
-            if not (d["overdue"] or d["soon"] or d["meds_ending"]):
+            d = reminders.digest(upcoming_visits(doctor_visits(u["user_id"]), today), suggested_checkups(user_records(u)),
+                                 current_medications(u["user_id"]), today)
+            if not (d["visits"] or d["suggested"] or d["meds_ending"]):
                 counts["nothing due"] += 1
                 continue
             if not args.force and not reminders.worth_sending(d, u["last_reminder_at"], now):

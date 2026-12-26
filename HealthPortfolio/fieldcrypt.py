@@ -1,6 +1,6 @@
 """Encryption of sensitive text in the database ("encryption at rest"), version 4.1.
 
-Health text (conditions, allergies, medicines, notes, hospital records...) is stored
+Health text (conditions, allergies, medicines, notes, documents...) is stored
 encrypted with AES-256-GCM. A copy of the database or a backup is unreadable without
 the data key, which lives in config.py (or the DATA_KEYS environment variable on a host),
 never in the database.
@@ -31,24 +31,19 @@ KEY_ID_RE = re.compile(r"[a-z0-9]{1,8}\Z")
 
 # Which columns are encrypted, table by table (encrypt_data.py and the tests use this list).
 ENCRYPTED = {
-    "users": ("abha_number", "abha_address", "totp_secret", "totp_pending"),
-    "staff": ("totp_secret", "totp_pending"),
+    "users": ("totp_secret", "totp_pending"),
     "health_records": ("remarks",),
     "conditions": ("name", "notes"),
     "allergies": ("substance", "reaction"),
     "medications": ("name", "dose", "how_often", "reason"),
-    "checkups_done": ("notes",),
-    "access_requests": ("purpose_note", "reason"),
-    "visit_records": ("diagnosis", "treatment", "notes"),
-    "reported_history": ("reporter_name", "text"),
+    "doctor_visits": ("doctor", "reason", "notes"),
     "grievances": ("text", "reply"),
     "share_links": ("label",),
     "documents": ("title",),
 }
-PRIMARY_KEYS = {"users": "user_id", "staff": "staff_id", "health_records": "record_id",
+PRIMARY_KEYS = {"users": "user_id", "health_records": "record_id",
                 "conditions": "condition_id", "allergies": "allergy_id", "medications": "medication_id",
-                "checkups_done": "checkup_id", "access_requests": "request_id", "visit_records": "visit_id",
-                "reported_history": "entry_id", "grievances": "grievance_id",
+                "doctor_visits": "visit_id", "grievances": "grievance_id",
                 "share_links": "link_id", "documents": "document_id"}
 
 

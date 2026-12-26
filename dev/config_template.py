@@ -35,7 +35,7 @@ SMTP_HOST = os.environ.get("SMTP_HOST", "")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
-MAIL_FROM = os.environ.get("MAIL_FROM", "MediLocker <no-reply@example.org>")
+MAIL_FROM = os.environ.get("MAIL_FROM", "Health Portfolio <no-reply@example.org>")
 
 # ---------------------------------------------------------------- version 4.1: encryption at rest
 # The key that encrypts health text in the database. Make one with:
@@ -46,5 +46,5 @@ DATA_KEYS = {"k1": os.environ.get("DATA_KEY", "")}
 DATA_KEY_ID = "k1"
 
 # Who answers privacy questions and grievances (shown on the privacy notice; grievances are emailed here).
-GRIEVANCE_NAME = os.environ.get("GRIEVANCE_NAME", "MediLocker grievance officer")
+GRIEVANCE_NAME = os.environ.get("GRIEVANCE_NAME", "Health Portfolio grievance officer")
 GRIEVANCE_EMAIL = os.environ.get("GRIEVANCE_EMAIL", "grievance@example.org")

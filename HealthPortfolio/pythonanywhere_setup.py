@@ -8,7 +8,7 @@ What it does:
   1. writes config.py for a public demo: debugging off, https cookies, DEMO_SITE on, and a NEW random
      secret key and data key made here on the server (nobody else ever sees them);
   2. creates the demo database (SQLite, because the free plan has no MySQL since January 2026)
-     with the demo patients and the demo hospital;
+     with the demo patients;
   3. writes the web app's WSGI file, if the web app already exists (Web tab -> Add a new web app ->
      Manual configuration -> Python 3.13), and prints the last clicks.
 
@@ -61,11 +61,11 @@ SMTP_HOST = ""          # emails are written to the outbox folder, not sent
 SMTP_PORT = 587
 SMTP_USER = ""
 SMTP_PASSWORD = ""
-MAIL_FROM = "MediLocker demo <no-reply@example.org>"
+MAIL_FROM = "Health Portfolio demo <no-reply@example.org>"
 
 DATA_KEYS = {{"k1": {data_key!r}}}
 DATA_KEY_ID = "k1"
-GRIEVANCE_NAME = "MediLocker demo"
+GRIEVANCE_NAME = "Health Portfolio demo"
 GRIEVANCE_EMAIL = "grievance@example.org"
 '''
     with open(path, "w", encoding="utf-8") as f:
@@ -87,7 +87,7 @@ def make_database(dbfile):
         print(f"demo database already there: {dbfile}")
 
 
-WSGI = '''# PythonAnywhere WSGI file for the MediLocker demo (written by pythonanywhere_setup.py)
+WSGI = '''# PythonAnywhere WSGI file for the Health Portfolio demo (written by pythonanywhere_setup.py)
 import os
 import sys
 

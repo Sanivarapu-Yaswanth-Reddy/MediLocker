@@ -5,8 +5,7 @@ old reports, kept with the health record.
 - Every file is encrypted (AES-256-GCM, fieldcrypt.enc_bytes) before it is stored in the database,
   so backups and a host without its own disk work the same way.
 - Files are always downloaded as attachments, never shown inside a page, so a crafted file can't run.
-- A document can be private: hospitals see it only when the patient allows private records for a visit.
-- Hospitals see documents when a request includes the "documents" section; every download is logged.
+- A doctor opens documents only through a report link the patient shares; every download is logged.
 """
 from datetime import date, datetime
 
@@ -34,17 +33,16 @@ def sniff(data):
     return None, None
 
 
-def documents_of(user_id, include_private=True):
-    return query("""SELECT document_id, category, title, doc_date, mime, size_bytes, is_sensitive, created_at FROM documents
-                    WHERE user_id = %s AND (is_sensitive = FALSE OR %s) ORDER BY doc_date IS NULL, doc_date DESC, document_id DESC""",
-                 (user_id, include_private))
+def documents_of(user_id):
+    return query("""SELECT document_id, category, title, doc_date, mime, size_bytes, created_at FROM documents
+                    WHERE user_id = %s ORDER BY doc_date IS NULL, doc_date DESC, document_id DESC""", (user_id,))
 
 
-def file_response(doc_id, user_id, include_private=True):
+def file_response(doc_id, user_id):
     """The decrypted file as a download, or 404."""
-    row = query_one("""SELECT document_id, mime, content, is_sensitive FROM documents WHERE document_id = %s AND user_id = %s""",
+    row = query_one("""SELECT document_id, mime, content FROM documents WHERE document_id = %s AND user_id = %s""",
                     (doc_id, user_id))
-    if row is None or (row["is_sensitive"] and not include_private):
+    if row is None:
         abort(404)
     data = dec_bytes(row["content"])
     if data is None:
@@ -79,22 +77,17 @@ def documents():
             if not error and query_one("SELECT COUNT(*) AS n FROM documents WHERE user_id = %s", (uid,))["n"] >= MAX_PER_PERSON:
                 error = f"You can keep up to {MAX_PER_PERSON} documents. Delete old ones first."
             if not error:
-                insert("""INSERT INTO documents (user_id, category, title, doc_date, mime, size_bytes, content, is_sensitive, created_at)
-                          VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                       (uid, category, enc(title), doc_date, mime, len(data), enc_bytes(data), f.get("private") == "1",
+                insert("""INSERT INTO documents (user_id, category, title, doc_date, mime, size_bytes, content, created_at)
+                          VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                       (uid, category, enc(title), doc_date, mime, len(data), enc_bytes(data),
                         datetime.now().replace(microsecond=0)))
                 commit()
                 flash(f"Saved: {title}. It is stored encrypted.", "success")
                 return redirect(url_for("docs.documents"))
-        elif action in ("delete", "private"):
-            did = f.get("id", type=int)
-            if action == "delete":
-                n = execute("DELETE FROM documents WHERE document_id = %s AND user_id = %s", (did, uid))
-            else:
-                n = execute("""UPDATE documents SET is_sensitive = CASE WHEN is_sensitive THEN FALSE ELSE TRUE END
-                               WHERE document_id = %s AND user_id = %s""", (did, uid))
+        elif action == "delete":
+            n = execute("DELETE FROM documents WHERE document_id = %s AND user_id = %s", (f.get("id", type=int), uid))
             commit()
-            flash_done(n, "Deleted." if action == "delete" else "Updated.", "That document was not found.")
+            flash_done(n, "Deleted.", "That document was not found.")
             return redirect(url_for("docs.documents"))
         else:
             abort(400)

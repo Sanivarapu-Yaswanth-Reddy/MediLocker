@@ -6,10 +6,7 @@
   the license at https://loinc.org/kb/license/.
 - UCUM: the standard way to write units ("mg/dL", "10*6/uL", "mm[Hg]").
 - ICD-10 (WHO): codes for diagnoses, used by Indian hospitals and ABDM. Only common 3-4 character
-  codes are listed here; a hospital's own coder can refine them.
-- ABDM (India's Ayushman Bharat Digital Mission): its consent "purpose" codes and the health
-  information types (hiTypes) a consent can cover; the FHIR profiles of the NRCeS ABDM
-  implementation guide are named in fhir_export.py.
+  codes are listed here.
 
 Every LOINC code below was checked against the US National Library of Medicine's LOINC search and
 by its check digit, and every ICD-10 code against WHO's ICD-10 tabular list (dev/verify_codes.py).
@@ -167,16 +164,8 @@ def clean_icd10(text):
     if not icd10_ok(code):
         return None, "That is not an ICD-10 code (like E11 or I10)."
     if code not in ICD10_NAMES:
-        return None, "Choose a code from the list (a hospital can add any other code to its own visit records)."
+        return None, "Choose a code from the list."
     return code, None
-
-
-def clean_any_icd10(text):
-    """For hospital visit records: any well-formed ICD-10 code."""
-    code = (text or "").strip().upper()
-    if not code:
-        return None, None
-    return (code, None) if icd10_ok(code) else (None, "That is not an ICD-10 code (like E11 or I10).")
 
 
 def suggest_icd10(name):
@@ -186,77 +175,3 @@ def suggest_icd10(name):
         if label.casefold() == norm:
             return code
     return None
-
-# ---------------------------------------------------------------- ABDM
-
-# MediLocker purposes -> ABDM consent purpose codes (the ABDM consent manager's list)
-ABDM_PURPOSE = {"consultation": "CAREMGT", "admission": "CAREMGT", "lab": "CAREMGT", "followup": "CAREMGT",
-                "emergency": "BTG", "other": "PATRQT"}
-ABDM_PURPOSE_TEXT = {"CAREMGT": "Care Management", "BTG": "Break the Glass", "PATRQT": "Self Requested"}
-# MediLocker sections -> ABDM health information types
-ABDM_HI_TYPES = {"summary": ["WellnessRecord", "HealthDocumentRecord"], "labs": ["DiagnosticReport"],
-                 "history": ["HealthDocumentRecord", "Prescription"], "lifestyle": ["WellnessRecord"],
-                 "visits": ["OPConsultation"], "documents": ["HealthDocumentRecord", "DischargeSummary"]}
-
-ABHA_ADDRESS_RE = re.compile(r"^[a-z0-9](?:[a-z0-9._]{2,30}[a-z0-9])?@(abdm|sbx)$")
-HFR_RE = re.compile(r"^IN\d{10}$")          # Health Facility Registry ID, e.g. IN2910000123
-HPR_RE = re.compile(r"^\d{14}$|^[a-z0-9._]{4,32}@hpr\.abdm$")
-
-
-def clean_abha_address(text):
-    """(address or None, error or None). ABHA addresses look like name@abdm (or name@sbx in the sandbox)."""
-    a = (text or "").strip().lower()
-    if not a:
-        return None, None
-    if not ABHA_ADDRESS_RE.match(a):
-        return None, "An ABHA address looks like yourname@abdm: 4 to 32 letters, digits, dots or underscores, then @abdm."
-    return a, None
-
-
-def clean_hfr(text):
-    h = (text or "").strip().upper()
-    if not h:
-        return None, None
-    return (h, None) if HFR_RE.match(h) else (None, "An HFR ID is IN followed by 10 digits, like IN2910000123.")
-
-
-def clean_hpr(text):
-    h = (text or "").strip().lower()
-    if not h:
-        return None, None
-    return (h, None) if HPR_RE.match(h) else (None, "An HPR ID is 14 digits, or an address like name@hpr.abdm.")
-
-
-def hi_types(sections):
-    out = []
-    for s in sections:
-        for t in ABDM_HI_TYPES.get(s, []):
-            if t not in out:
-                out.append(t)
-    return out
-
-
-def consent_artefact(req, patient, hospital, staff, sections):
-    """An ABDM-style consent artefact for one MediLocker request (the shape of ABDM's consent manager,
-    without the signature a real consent manager adds). Times are ISO 8601."""
-    def iso(t):
-        return t.isoformat(timespec="seconds") if t else None
-    purpose = ABDM_PURPOSE.get(req["purpose"], "CAREMGT")
-    return {
-        "consentId": f"medilocker-{req['request_id']}",
-        "status": {"APPROVED": "GRANTED", "PENDING": "REQUESTED", "DENIED": "DENIED", "REVOKED": "REVOKED",
-                   "BLOCKED": "DENIED"}.get(req["status"], req["status"]),
-        "createdAt": iso(req["created_at"]),
-        "purpose": {"code": purpose, "text": ABDM_PURPOSE_TEXT[purpose],
-                    "refUri": "https://projecteka.github.io/ValueSet/health-information-purpose-of-use.json"},
-        "patient": {"id": patient.get("abha_address") or f"medilocker:{patient['locker_id']}"},
-        "hiu": {"id": hospital.get("hfr_id") or f"medilocker-hospital:{hospital['hospital_code']}", "name": hospital["name"]},
-        "requester": {"name": staff["name"],
-                      "identifier": {"type": "REGNO", "value": staff.get("hpr_id") or staff.get("registration_no") or "",
-                                     "system": "https://hpr.abdm.gov.in"}},
-        "hiTypes": hi_types(sections),
-        "permission": {"accessMode": "VIEW",
-                       "dateRange": {"from": None, "to": iso(req["decided_at"] or req["created_at"])},
-                       "dataEraseAt": iso(req["expires_at"]),
-                       "frequency": {"unit": "HOUR", "value": 1, "repeats": 0}},
-    }

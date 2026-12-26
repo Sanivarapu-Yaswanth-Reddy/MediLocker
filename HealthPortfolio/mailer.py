@@ -37,7 +37,7 @@ def send(to, subject, body, outbox=False):
     outbox=True writes the file even when a mail server is set up (a dry run).
     Raises OSError / smtplib.SMTPException when a configured mail server refuses it."""
     msg = EmailMessage()
-    msg["From"] = setting("MAIL_FROM", "MediLocker <no-reply@example.org>")
+    msg["From"] = setting("MAIL_FROM", "Health Portfolio <no-reply@example.org>")
     msg["To"] = to
     msg["Subject"] = subject
     msg["Date"] = formatdate(localtime=True)

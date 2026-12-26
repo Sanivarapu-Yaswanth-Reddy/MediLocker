@@ -24,3 +24,13 @@ Healthcare_Needs_Tally.html
 MediLocker_Review.html
 REPORT_FORMAT_GUIDE.md
 *.docx
+MediLocker_Investigatory_Project.pdf
+MediLocker_Source_Code.pdf
+
+# ---- one-time scripts that changed the code between versions
+dev/patch_*_v6*.py
+dev/patch_v6c.py
+dev/patch_e2e_links.py
+dev/patch_family_links.py
+dev/patch_report_merge.py
+dev/patch_code_*.py

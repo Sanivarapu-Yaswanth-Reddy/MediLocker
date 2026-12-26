@@ -5,10 +5,8 @@ for example from the same scheduler as send_reminders.py.
     python purge_old_logs.py --dry-run    only count
 
 What it deletes:
-  - the access log of deleted accounts (kept one year without identity, DPDP Rules 2025)
-  - per-address sign-in limits, hospital number lookups and session records older than two days
+  - per-address sign-in limits and session records older than two days
   - emailed sign-in codes that have expired
-The access log of existing accounts is the person's own record and is kept while the account exists.
 """
 import sys
 from datetime import datetime
@@ -24,9 +22,7 @@ from app import app  # noqa: E402
 from db import commit, execute, query_one  # noqa: E402
 
 JOBS = (
-    ("old access log of deleted accounts", "access_log_archive", "at", P.LOG_RETENTION_DAYS),
     ("sign-in limit records", "rate_events", "at", P.SHORT_RETENTION_DAYS),
-    ("hospital lookup records", "lookup_attempts", "at", P.SHORT_RETENTION_DAYS),
     ("signed-in sessions (long logged out by the idle timer)", "user_sessions", "created_at", P.SHORT_RETENTION_DAYS),
 )
 

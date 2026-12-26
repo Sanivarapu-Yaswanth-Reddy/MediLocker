@@ -64,14 +64,6 @@ class PhoneImport(unittest.TestCase):
         with self.assertRaises(H.ImportError_):
             H.open_apple_export(b"PK\x03\x04broken")
 
-    def test_csv(self):
-        days = H.parse_csv("Date,Steps,Weight,SBP,DBP\n2026-12-01,7000,81.5,132,84\n2026-12-02,99999999,10,,\nbad,1,1,1,1\n", TODAY)
-        self.assertEqual(days[date(2026, 12, 1)], {"steps": 7000, "weight_kg": Decimal("81.5"), "systolic": 132, "diastolic": 84})
-        self.assertNotIn(date(2026, 12, 2), days, "impossible values are dropped")
-        with self.assertRaises(H.ImportError_):
-            H.parse_csv("steps\n100\n", TODAY)
-        self.assertEqual(H.summary(days)["counts"]["steps"], 1)
-
 
 class Entry(unittest.TestCase):
     def test_blood_pressure_pair(self):
@@ -117,17 +109,16 @@ class Stats(unittest.TestCase):
         self.latest = {(i, 6): Decimal("7.0") if i <= 3 else Decimal("5.5") for i in range(1, 8)}
 
     def test_small_numbers_are_hidden(self):
-        rep = PS.build(self.people, self.conditions, self.latest, [{"kind": "REQUEST", "status": "APPROVED"}], TODAY)
+        rep = PS.build(self.people, self.conditions, self.latest, TODAY)
         text = PS.as_text(rep)
         self.assertIn("Diabetes, thyroid and metabolism | 6 | 86%", text)
         self.assertIn("Mental health | <5 | 14%", text, "one person is shown as <5")
         self.assertNotIn("Breathing", text, "a child's condition is left out of adult measures")
         self.assertIn("HbA1c 6.5% or more (diabetes range) | 7 | 43%", text)
-        self.assertIn("Hospital requests | <5", text)
         self.assertEqual(rep["children"], "<5")
 
     def test_too_few_people_gives_no_percentage(self):
-        rep = PS.build(self.people[:3], [], {(1, 6): Decimal("8")}, [], TODAY)
+        rep = PS.build(self.people[:3], [], {(1, 6): Decimal("8")}, TODAY)
         self.assertIn("| <5 | too few", PS.as_text(rep))
         self.assertNotIn("<script", PS.as_html(rep))
 

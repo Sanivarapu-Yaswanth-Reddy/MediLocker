@@ -1,38 +1,18 @@
 {% extends "base.html" %}
 {% import "_macros.html" as ui with context %}
-{% block title %}Shared health record{% endblock %}
+{% block title %}Doctor's report · {{ patient.name }}{% endblock %}
+{% block body_class %}report-page{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
+    <p class="crumbs">Doctor's report</p>
     <h1>{{ patient.name }}</h1>
-    <p class="muted">{{ patient.gender|capitalize }} · {{ age }} years · shared with you, read-only, until {{ until|nice_datetime }}.
-      Entered by the patient (hospital records are signed by the hospital). Every opening is shown to them.</p>
+    <p class="muted">{{ patient.gender|capitalize }} · {{ age }} years{% if patient.blood_group %} · blood group {{ patient.blood_group }}{% endif %}
+      · made {{ made|nice_date }} · shared read-only until {{ until|nice_datetime }}.
+      Entered by the patient; every opening is shown to them.</p>
   </div>
-  <div class="actions"><button type="button" class="btn ghost" data-print>Print</button></div>
+  <div class="actions no-print"><button type="button" class="btn ghost" data-print>Print</button></div>
 </div>
-{% for s in sections if s in data %}{% set d = data[s] %}
-<section class="panel"><h2>{{ labels[s]|capitalize }}</h2>
-  {% if s == 'summary' %}
-    <p><b>Blood group:</b> {{ patient.blood_group or 'not recorded' }}</p>
-    <p><b>Allergies:</b> {% if d.allergies %}{% for a in d.allergies %}{{ a.substance }} ({{ a.severity|lower }}{% if a.reaction %}: {{ a.reaction }}{% endif %}){{ '; ' if not loop.last }}{% endfor %}{% else %}none recorded{% endif %}</p>
-    <p><b>Active conditions:</b> {% if d.conditions %}{% for c in d.conditions %}{{ c.name }}{{ ', ' if not loop.last }}{% endfor %}{% else %}none recorded{% endif %}</p>
-    <p><b>Current medicines:</b> {% if d.meds %}{% for m in d.meds %}{{ m.name }}{% if m.dose %} {{ m.dose }}{% endif %}{% if m.how_often %} {{ m.how_often }}{% endif %}{{ '; ' if not loop.last }}{% endfor %}{% else %}none recorded{% endif %}</p>
-  {% elif s == 'labs' %}
-    {% if d.groups %}<div class="table-wrap"><table class="data"><thead><tr><th>Test</th><th class="num">Latest</th><th>Status</th><th>Range</th><th>Date</th><th>Trend</th></tr></thead>
-      {% for cat, items in d.groups.items() %}<tbody><tr class="group"><th colspan="6">{{ cat }}</th></tr>{% for x in items %}
-        <tr><td>{{ x.test_name }}</td><td class="num">{{ x.val|num }} <small class="muted">{{ x.unit }}</small></td><td>{{ ui.status_badge(x) }}</td>
-          <td>{{ ui.range_of(x) }}</td><td class="nowrap">{{ x.test_date|nice_date }}</td>
-          <td>{% if d.trends.get(x.test_id) %}<svg class="spark" width="120" height="28" viewBox="0 0 120 28" role="img" aria-label="Trend"><polyline points="{{ d.trends[x.test_id] }}"/></svg>{% endif %}</td></tr>{% endfor %}</tbody>{% endfor %}
-    </table></div>{% else %}<p class="empty">No results.</p>{% endif %}
-  {% elif s == 'history' %}
-    <ul>{% for c in d.conditions %}<li>{{ c.name }}{% if not c.is_active %} (resolved){% endif %}{% if c.icd10_code %} <span class="code-tag">{{ c.icd10_code }}</span>{% endif %}</li>{% else %}<li>No conditions recorded.</li>{% endfor %}</ul>
-    <ul>{% for m in d.meds %}<li>{{ m.name }}{% if m.dose %} {{ m.dose }}{% endif %} · {{ m.start_date|nice_date if m.start_date else '' }}{% if m.end_date %} to {{ m.end_date|nice_date }}{% endif %}</li>{% else %}<li>No medicines recorded.</li>{% endfor %}</ul>
-  {% elif s == 'visits' %}
-    {% for v in d.visits %}<p><b>{{ v.visit_date|nice_date }} · {{ v.hospital_name }}</b> · {{ v.by }} · {{ v.diagnosis }}{% if v.treatment %}. {{ v.treatment }}{% endif %}
-      <span class="seal {{ 'ok' if v.sealed else 'bad' }}">{{ 'Signed' if v.sealed else 'Changed after signing!' }}</span></p>{% else %}<p class="empty">No hospital records.</p>{% endfor %}
-  {% elif s == 'documents' %}
-    <ul>{% for doc in d.docs %}<li><a href="{{ url_for('share.view_document', token=token, doc_id=doc.document_id) }}">{{ doc.title }}</a> · {{ categories.get(doc.category, doc.category) }}{% if doc.doc_date %} · {{ doc.doc_date|nice_date }}{% endif %}</li>{% else %}<li>No documents.</li>{% endfor %}</ul>
-  {% endif %}
-</section>
-{% endfor %}
+
+{% include "_report_sections.html" %}
 {% endblock %}

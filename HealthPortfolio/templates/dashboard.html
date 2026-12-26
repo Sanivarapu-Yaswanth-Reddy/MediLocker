@@ -11,6 +11,13 @@
   </div>
 </div>
 
+{% if link_requests %}
+<div class="notice info">
+  <b>{{ link_requests|map(attribute='name')|join(', ') }} {{ 'wants' if link_requests|length == 1 else 'want' }} to link accounts with you.</b>
+  <a href="{{ url_for('fam.family') }}#requests">Accept or decline in Family</a>.
+</div>
+{% endif %}
+
 {% if needs_recovery_code %}
 <div class="notice warning">
   <b>No recovery code yet.</b> Without one you cannot reset a forgotten password.
@@ -41,22 +48,15 @@
 </section>
 {% endif %}
 
-<nav class="quick" aria-label="Add">
-  <a class="primary" href="{{ url_for('lab_report') }}">{{ icon('plus') }}<span>Add lab report<br><small>All tests from one report</small></span></a>
-  <a href="{{ url_for('import_report') }}">{{ icon('upload') }}<span>Read a report<br><small>From a PDF or FHIR file</small></span></a>
-  <a href="{{ url_for('health_data') }}#add">{{ icon('results') }}<span>Add one result<br><small>Like blood pressure 120/80</small></span></a>
-  <a href="{{ url_for('lifestyle_page') }}#add">{{ icon('lifestyle') }}<span>Log today<br><small>Sleep, steps, weight</small></span></a>
-</nav>
-
 {% if not tests_tracked %}
   <section class="panel onboarding">
     <h2>Get started in four steps</h2>
     <ol class="steps">
-      <li><b>Add your latest lab report</b>: pick the report date, then type each value next to its test. Empty boxes are skipped.
-          <a href="{{ url_for('lab_report') }}">Add a lab report →</a> or <a href="{{ url_for('import_report') }}">read it from a PDF →</a></li>
-      <li><b>Log a day</b> of sleep, exercise, water and steps. <a href="{{ url_for('lifestyle_page') }}#add">Log today →</a></li>
-      <li><b>Check your profile</b>: height and weight give you a BMI, and smoking status is used for your heart risk. <a href="{{ url_for('profile') }}">Open profile →</a></li>
-      <li><b>Add your conditions, allergies and medicines</b> so your check-up plan and heart risk fit you. <a href="{{ url_for('record_page') }}">Open my record →</a></li>
+      <li><b>Add your latest lab report</b> on the Results page: pick the report date, then type each value next to its test,
+          or read it from a PDF.</li>
+      <li><b>Log a day</b> of sleep, exercise, water and steps on the Lifestyle page.</li>
+      <li><b>Check your profile</b>: height and weight give you a BMI. <a href="{{ url_for('profile') }}">Open profile →</a></li>
+      <li><b>Add your conditions, allergies and medicines</b>, so they are in your doctor's report. <a href="{{ url_for('record_page') }}">Open my record →</a></li>
     </ol>
   </section>
 {% endif %}
@@ -93,36 +93,29 @@
       <h2>Coming up</h2>
       <a href="{{ url_for('checkups_page') }}">Check-ups →</a>
     </div>
-    {% if due %}
+    {% if upcoming or suggestions %}
       <ul class="up-next">
-        {% for c in due %}
-        <li><a href="{{ url_for('checkups_page') }}">
-          <span class="glyph {{ 'high' if c.state == 'overdue' else 'low' if c.state == 'missing' else 'info' }}">{{ icon('checkups') }}</span>
-          <span class="body"><span class="title">{{ c.name }}</span>
-            <span class="sub">{% if c.state == 'overdue' %}Overdue since {{ c.due|nice_date }}{% elif c.state == 'missing' %}No record yet{% else %}Due {{ c.due|nice_date }}{% endif %}</span></span>
+        {% for v in upcoming %}
+        <li><a href="{{ url_for('checkups_page') }}#visits">
+          <span class="glyph info">{{ icon('checkups') }}</span>
+          <span class="body"><span class="title">{{ v.doctor }}{% if v.reason %} · {{ v.reason }}{% endif %}</span>
+            <span class="sub">Doctor visit on {{ v.when|nice_date }}</span></span>
+          {{ icon('chevron', 'go') }}</a></li>
+        {% endfor %}
+        {% for s in suggestions %}
+        <li><a href="{{ url_for('checkups_page') }}#suggested">
+          <span class="glyph {{ 'high' if s.level == 'out' else 'low' }}">{{ icon('checkups') }}</span>
+          <span class="body"><span class="title">{{ s.advice }}</span>
+            <span class="sub">Suggested: {{ s.tests|map(attribute='test_name')|join(', ') }} stayed {{ 'outside the range' if s.level == 'out' else 'borderline' }}</span></span>
           {{ icon('chevron', 'go') }}</a></li>
         {% endfor %}
       </ul>
-      {% if due_total > due|length %}<p class="small muted">{{ due_total - due|length }} more on the Check-ups page.</p>{% endif %}
+      {% if more_coming %}<p class="small muted">{{ more_coming }} more on the Check-ups page.</p>{% endif %}
     {% else %}
-      <p class="empty good">✓ Nothing due in the next two months.</p>
+      <p class="empty good">✓ No visits planned and no check-ups suggested.</p>
     {% endif %}
   </section>
 </div>
-
-{% if today_doses %}
-<section class="panel" id="doses">
-  <div class="panel-head"><h2>Today's medicines</h2>
-    {% if dose_adherence[1] %}<span class="small muted">Last 7 days: {{ dose_adherence[0] }} of {{ dose_adherence[1] }} doses ticked</span>{% endif %}
-    <a href="{{ url_for('phone.medicine_chart') }}">Medicine chart →</a></div>
-  <ul class="dose-list">{% for d in today_doses %}
-    <li><form method="post" action="{{ url_for('phone.mark_dose') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="id" value="{{ d.med.medication_id }}"><input type="hidden" name="slot" value="{{ d.slot }}">
-      <button type="submit" class="btn small {{ 'primary' if d.taken else '' }}" aria-pressed="{{ 'true' if d.taken else 'false' }}">{% if d.taken %}{{ icon('check') }} Taken{% else %}Mark taken{% endif %}</button></form>
-      <span><span class="muted">{{ d.label }}</span> · <b>{{ d.med.name }}</b>{% if d.med.dose %} {{ d.med.dose }}{% endif %}</span></li>
-  {% endfor %}</ul>
-</section>
-{% endif %}
 
 <div class="two-col">
   <section class="panel">
@@ -136,7 +129,7 @@
       </ul>
       <p class="small muted">Averages of the {{ week.days }} day{{ 's' if week.days != 1 }} you logged this week.</p>
     {% else %}
-      <p class="empty">Nothing logged this week. <a href="{{ url_for('lifestyle_page') }}#add">Log today →</a></p>
+      <p class="empty">Nothing logged this week.</p>
     {% endif %}
   </section>
 

@@ -1,4 +1,4 @@
-"""MediLocker: Flask app.
+"""Health Portfolio: Flask app.
 
 Routes and SQL live here. Calculations (status, ranges, validation, charts)
 live in logic.py, and the database connection lives in db.py.
@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import math
+import os
 import secrets
 import smtplib
 import sys
@@ -30,19 +31,19 @@ import fhir_export
 import privacy as P
 import standards as STD
 import twofactor
-from locker_logic import EMERGENCY_HOURS, new_locker_id, new_otp
 import reminders
 import report_reader
 from db import commit, execute, insert, query, query_one
 from fieldcrypt import blind, enc
-from logic import (ACTIVITY_LEVELS, ALLERGY_SEVERITIES, BLOOD_GROUPS, CHECKS, CORE_METRICS,
-                   GENDERS, LIFESTYLE_METRICS, MAX_VALUE, MED_KINDS, RISK_AGES, SMOKING_STATUSES,
+from logic import (ACTIVITY_LEVELS, ALLERGY_SEVERITIES, BLOOD_GROUPS, CORE_METRICS,
+                   GENDERS, LIFESTYLE_METRICS, MAX_VALUE, MED_KINDS, SMOKING_STATUSES,
+                   SUGGEST_LOOK_BACK, SUGGEST_MIN_RESULTS,
                    add_changes, alert_message, band_for, bmi, body_metrics, build_chart,
-                   calc_age, check_dob, check_password, check_username, checkup_plan,
-                   classify, clean_text, condition_flags, egfr_ckd_epi_2021, fmt_num,
-                   hard_limit_error, heart_risk, is_bp_medicine, lifestyle_metrics_for,
+                   calc_age, check_dob, check_password, check_username,
+                   classify, clean_text, egfr_ckd_epi_2021, fmt_num,
+                   hard_limit_error, lifestyle_metrics_for,
                    lifestyle_pct, lifestyle_state, parse_date, parse_decimal, parse_lifestyle,
-                   pick_range, range_text, risk_level, severity, to_dec, unit_warning,
+                   pick_range, range_text, severity, suggested_checkups, to_dec, unit_warning,
                    HARD_LIMITS, SOFT_MIN, UNIT_TIPS)
 
 app = Flask(__name__)
@@ -52,8 +53,24 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",      # other sites can not send it with their forms
     SESSION_COOKIE_SECURE=config.SECURE_COOKIES,
     MAX_CONTENT_LENGTH=256 * 1024,      # no form needs more than this
+    SEND_FILE_MAX_AGE_DEFAULT=365 * 86400,   # style sheet, scripts and icons: kept by the browser (see static_version)
 )
 db.init_app(app)
+_STATIC_VERSIONS = {}
+
+
+@app.url_defaults
+def static_version(endpoint, values):
+    """Add ?v=<file time> to every static file link. The browser keeps the file for a year and asks again
+    only when the file changes, so pages load faster and use less data."""
+    if endpoint == "static" and "filename" in values and "v" not in values:
+        name = values["filename"]
+        if name not in _STATIC_VERSIONS or app.debug:
+            try:
+                _STATIC_VERSIONS[name] = int(os.path.getmtime(os.path.join(app.static_folder, name)))
+            except OSError:
+                _STATIC_VERSIONS[name] = 0
+        values["v"] = _STATIC_VERSIONS[name]
 
 if not config.DEBUG and config.SECRET_KEY.startswith("replace-"):
     raise RuntimeError("Put a real SECRET_KEY in config.py before running with DEBUG off.")
@@ -260,8 +277,7 @@ def this_page():
 
 USER_COLUMNS = """user_id, username, name, date_of_birth, gender, height_cm, weight_kg, activity_level, smoking_status,
                   blood_group, password_hash, recovery_hash, created_at, email, email_verified, reminders_enabled,
-                  email_link_sent_at, locker_id, abha_number, abha_address, locker_enabled, notice_version,
-                  nominee_link_id, managed_by"""
+                  email_link_sent_at, notice_version, managed_by"""
 
 
 def login_required(view):
@@ -314,7 +330,7 @@ ADULT_AGE = 18
 OWNER_ENDPOINTS = {"profile", "two_step", "notice_update", "logout", "privacy_notice", "fam.family", "fam.switch",
                    "fam.add_child", "fam.handover", "fam.delete_child"}
 
-NOTICE_EXEMPT = {"notice_update", "logout", "privacy_notice", "profile", "export_everything", "ml.export_fhir"}
+NOTICE_EXEMPT = {"notice_update", "logout", "privacy_notice", "profile", "export_everything", "export_fhir"}
 
 
 def record_consent(user_id, purpose, action, given_by=None):
@@ -326,38 +342,16 @@ def record_consent(user_id, purpose, action, given_by=None):
 
 
 def erase_account(uid):
-    """Delete a person and everything of theirs (account delete, or a parent deleting a child's profile). No commit.
-    The access log is kept for a year without the person's identity (DPDP Rules), then purge_old_logs.py deletes it."""
-    t = datetime.now().replace(microsecond=0)
-    for a in query("SELECT staff_id, hospital_id, section, at FROM access_log WHERE patient_id = %s", (uid,)):
-        execute("""INSERT INTO access_log_archive (subject_hash, staff_id, hospital_id, section, at, archived_at)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
-                (P.subject_hash(uid, app.secret_key), a["staff_id"], a["hospital_id"], a["section"], a["at"], t))
-    execute("""UPDATE users SET nominee_link_id = NULL WHERE nominee_link_id IN
-               (SELECT link_id FROM guardian_links WHERE patient_id = %s OR guardian_user_id = %s)""", (uid, uid))
+    """Delete a person and everything of theirs (account delete, or a parent deleting a child's profile). No commit."""
     execute("UPDATE grievances SET user_id = NULL WHERE user_id = %s", (uid,))
     execute("UPDATE consent_records SET given_by_user_id = NULL WHERE given_by_user_id = %s", (uid,))
-    for table in ("consent_records", "user_devices", "dose_log", "documents", "share_links"):
+    for table in ("consent_records", "user_devices", "documents", "share_links"):
         execute(f"DELETE FROM {table} WHERE user_id = %s", (uid,))
     execute("DELETE FROM user_sessions WHERE kind = 'user' AND owner_id = %s", (uid,))
-    # MediLocker: the person's requests, access log and hospital records, and guardian links both ways
-    execute("UPDATE access_requests SET decided_by_user_id = NULL WHERE decided_by_user_id = %s", (uid,))
-    for table in ("access_log", "visit_records", "reported_history", "access_requests"):
-        execute(f"DELETE FROM {table} WHERE patient_id = %s", (uid,))
-    execute("DELETE FROM guardian_links WHERE patient_id = %s OR guardian_user_id = %s", (uid, uid))
+    execute("DELETE FROM family_links WHERE from_user = %s OR to_user = %s", (uid, uid))
     for table in ("health_alerts", "health_records", "lifestyle_records", "conditions",
-                  "allergies", "medications", "checkups_done", "users"):
+                  "allergies", "medications", "doctor_visits", "users"):
         execute(f"DELETE FROM {table} WHERE user_id = %s", (uid,))
-
-
-def assign_locker_id(user_id):
-    """Give a user their MediLocker number (12 digits with a check digit) if they have none. No commit."""
-    for _ in range(50):
-        lid = new_locker_id()
-        if not query_one("SELECT 1 AS x FROM users WHERE locker_id = %s", (lid,)):
-            execute("UPDATE users SET locker_id = %s WHERE user_id = %s AND locker_id IS NULL", (lid, user_id))
-            return query_one("SELECT locker_id FROM users WHERE user_id = %s", (user_id,))["locker_id"]
-    raise RuntimeError("Could not find a free MediLocker number")
 
 
 def new_recovery_code():
@@ -411,7 +405,7 @@ def end_server_session():
 
 
 def start_session(user_id, name, password_hash):
-    end_server_session()   # a browser signed in as someone else (or as staff) is signed out first
+    end_server_session()   # a browser signed in as someone else is signed out first
     session.clear()  # a fresh session on login stops "session fixation"
     session["user_id"] = user_id
     session["name"] = name
@@ -450,7 +444,7 @@ RATE_LIMITS = {               # bucket: (most events, in so many minutes)
     "forgot": (10, 30),       # wrong recovery codes
     "register": (5, 60),      # accounts created
     "grievance": (5, 60),     # grievances filed
-    "staff_login": (20, 10),  # failed staff logins
+    "link": (20, 60),         # family link requests sent (each one looks up a username)
 }
 
 
@@ -474,10 +468,9 @@ def note_rate(bucket):
     commit()
 
 # ====================================================================== two-step sign-in (version 4.1)
-# Shared by patients (users table) and hospital staff (staff table). After the password, the
-# browser only holds a short "ticket"; the session proper starts once the second step is done.
+# After the password, the browser only holds a short "ticket"; the session proper starts once the second step is done.
 
-TWO_STEP_TABLES = {"user": ("users", "user_id"), "staff": ("staff", "staff_id")}
+TWO_STEP_TABLES = {"user": ("users", "user_id")}
 TICKET_MINUTES = 5
 LOGIN_CODE_MINUTES = 10
 
@@ -489,7 +482,7 @@ def qr_svg(text, scale=4):
 
 def second_step_row(kind, row_id):
     table, col = TWO_STEP_TABLES[kind]
-    extra = ", email, email_verified, login_code_hash, login_code_expires" if kind == "user" else ", hospital_id"
+    extra = ", email, email_verified, login_code_hash, login_code_expires"
     return query_one(f"""SELECT {col}, {col} AS id, username, name, password_hash, failed_logins, locked_until,
                                 totp_secret, totp_pending, totp_last_step, backup_hashes{extra}
                          FROM {table} WHERE {col} = %s""", (row_id,))
@@ -797,7 +790,6 @@ def test_info_for_js(user):
         }
     return info
 
-DOSE_SLOTS = {"morning": "Morning", "afternoon": "Afternoon", "evening": "Evening", "night": "Night"}   # version 5.0
 
 
 def by_text(rows, *keys):
@@ -818,84 +810,17 @@ def allergies_of(user_id, columns="allergy_id, substance, reaction, severity", w
     return by_text(rows, "substance")
 
 
-def active_conditions(user_id, include_private=True):
-    """include_private=False hides conditions the person marked private (for hospitals, version 5.0)."""
-    return by_text(query("""SELECT condition_id, name, diagnosed_on, notes, icd10_code, is_sensitive FROM conditions
-                            WHERE user_id = %s AND is_active = TRUE AND (is_sensitive = FALSE OR %s)""",
-                         (user_id, include_private)), "name")
+def active_conditions(user_id):
+    return by_text(query("""SELECT condition_id, name, diagnosed_on, notes, icd10_code FROM conditions
+                            WHERE user_id = %s AND is_active = TRUE""", (user_id,)), "name")
 
 
-def current_medications(user_id, include_private=True):
+def current_medications(user_id):
     """Medicines and supplements with no end date, or an end date after today
     (a medicine marked "stopped today" is no longer current)."""
-    return by_text(query("""SELECT medication_id, name, dose, how_often, kind, reason, start_date, end_date, dose_times, is_sensitive
-                            FROM medications WHERE user_id = %s AND (end_date IS NULL OR end_date > %s)
-                              AND (is_sensitive = FALSE OR %s)""",
-                         (user_id, date.today(), include_private)), "kind", "name")
-
-
-def user_flags(user_id):
-    return condition_flags([c["name"] for c in active_conditions(user_id)])
-
-
-def heart_risk_for(user, latest, flags, meds):
-    """The Framingham 10-year risk with every input shown, or the reason it can't be worked out."""
-    by_test = {r["test_id"]: r for r in latest}
-    age = calc_age(user["date_of_birth"], date.today())
-    if user["gender"] not in ("MALE", "FEMALE"):
-        return {"error": "The formula was built separately for men and women, so it cannot be worked out "
-                         "for gender Other. Your doctor can estimate your risk."}
-    if "heart" in flags:
-        return {"error": "You have a heart or stroke condition in your record. This formula is only for people "
-                         "without heart disease; your doctor manages your risk directly."}
-    if not RISK_AGES[0] <= age <= RISK_AGES[1]:
-        return {"error": f"The formula is for ages {RISK_AGES[0]} to {RISK_AGES[1]}."}
-    needed = {32: "Total Cholesterol", 33: "HDL Cholesterol", 3: "Systolic Blood Pressure"}
-    missing = [(tid, name) for tid, name in needed.items() if tid not in by_test]
-    if missing:
-        return {"missing": missing}
-
-    tc, hdl, sbp = by_test[32], by_test[33], by_test[3]
-    treated = any(is_bp_medicine(m["name"], m["reason"]) for m in meds if m["kind"] == "MEDICINE")
-    a1c, fbg = by_test.get(6), by_test.get(5)
-    diabetic, why_diabetic = False, "no"
-    if "diabetes" in flags:
-        diabetic, why_diabetic = True, "yes (in your conditions)"
-    elif a1c and to_dec(a1c["val"]) >= Decimal("6.5"):
-        diabetic, why_diabetic = True, f"yes (HbA1c {fmt_num(a1c['val'])}%)"
-    elif fbg and to_dec(fbg["val"]) >= 126:
-        diabetic, why_diabetic = True, f"yes (fasting glucose {fmt_num(fbg['val'])} mg/dL)"
-    smoker = user["smoking_status"] == "CURRENT"
-    pct = heart_risk(age, user["gender"], tc["val"], hdl["val"], sbp["val"], treated, smoker, diabetic)
-    oldest = min(r["test_date"] for r in (tc, hdl, sbp))
-    return {
-        "percent": pct, "level": risk_level(pct),
-        "old": oldest < date.today() - timedelta(days=365),
-        "smoking_unknown": user["smoking_status"] is None,
-        "inputs": [
-            ("Age", f"{age} years", None),
-            ("Sex", user["gender"].capitalize(), None),
-            ("Total cholesterol", f"{fmt_num(tc['val'])} mg/dL", tc["test_date"]),
-            ("HDL cholesterol", f"{fmt_num(hdl['val'])} mg/dL", hdl["test_date"]),
-            ("Systolic blood pressure", f"{fmt_num(sbp['val'])} mmHg", sbp["test_date"]),
-            ("Taking blood pressure medicine", "yes" if treated else "no", None),
-            ("Smoking now", "yes" if smoker else ("not set, counted as no" if user["smoking_status"] is None else "no"), None),
-            ("Diabetes", why_diabetic, None),
-        ],
-    }
-
-
-def checkups_for(user, latest, flags):
-    marks = {}
-    for r in query("""SELECT check_key, done_on, next_due FROM checkups_done WHERE user_id = %s
-                      ORDER BY done_on DESC, checkup_id DESC""", (user["user_id"],)):
-        marks.setdefault(r["check_key"], (r["done_on"], r["next_due"]))
-    body = bmi(user["height_cm"], user["weight_kg"])
-    return checkup_plan(calc_age(user["date_of_birth"], date.today()), user["gender"], date.today(),
-                        {r["test_id"]: (r["test_date"], "BORDER" if r["band_level"] == "BORDER" else r["status"])
-                         for r in latest}, marks, flags,
-                        user["smoking_status"], body[0] if body else None,
-                        {t["test_id"]: t["test_name"] for t in all_tests()})
+    return by_text(query("""SELECT medication_id, name, dose, how_often, kind, reason, start_date, end_date
+                            FROM medications WHERE user_id = %s AND (end_date IS NULL OR end_date > %s)""",
+                         (user_id, date.today())), "kind", "name")
 
 
 def record_weight(user_id, day, weight):
@@ -954,9 +879,7 @@ def register():
                        (username, generate_password_hash(password),
                         generate_password_hash(normalise_code(code)),
                         name, dob, gender, height, weight, activity))
-                assign_locker_id(new_id)
                 record_consent(new_id, "ACCOUNT", "GIVEN")
-                record_consent(new_id, "MEDILOCKER", "GIVEN")
                 execute("UPDATE users SET notice_version = %s WHERE user_id = %s", (P.NOTICE_VERSION, new_id))
                 commit()
                 note_rate("register")
@@ -991,7 +914,7 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
-        user = query_one("""SELECT user_id, name, password_hash, failed_logins, locked_until, locker_id, totp_secret, email,
+        user = query_one("""SELECT user_id, name, password_hash, failed_logins, locked_until, totp_secret, email,
                                    email_verified FROM users WHERE username = %s AND managed_by IS NULL""",
                          (username,)) if username else None
 
@@ -999,8 +922,6 @@ def login():
         if not error:
             if user and check_password_hash(user["password_hash"], password):
                 unlock(user["user_id"])
-                if not user["locker_id"]:
-                    assign_locker_id(user["user_id"])     # accounts from before MediLocker get theirs now
                 commit()
                 if user["totp_secret"]:
                     start_ticket("login_2fa", user["user_id"], user["password_hash"], next_url)
@@ -1037,8 +958,8 @@ def finish_login(user, next_url=None):
         execute("INSERT INTO user_devices (user_id, token_hash, first_seen, last_seen) VALUES (%s, %s, %s, %s)",
                 (user["user_id"], th, t, t))
         if known and user.get("email") and user.get("email_verified"):
-            send_mail(user["email"], "New sign-in to your MediLocker",
-                      f"Hello {user['name'].split(' ')[0]},\n\nYour MediLocker account was signed in to from a "
+            send_mail(user["email"], "New sign-in to your Health Portfolio",
+                      f"Hello {user['name'].split(' ')[0]},\n\nYour Health Portfolio account was signed in to from a "
                       f"new browser or device on {t:%d %b %Y at %H:%M}.\n\nIf this was you, there is nothing to do.\n"
                       "If it was not you, change your password now (Profile), turn on two-step sign-in, and "
                       "file a grievance on the Your data rights page.\n", "the new sign-in email")
@@ -1066,12 +987,12 @@ def login_code():
             elif sent and sent - timedelta(minutes=LOGIN_CODE_MINUTES - 1) > datetime.now():
                 error = "A code was sent less than a minute ago. Check your inbox (and spam folder)."
             else:
-                code = new_otp()
+                code = f"{secrets.randbelow(10 ** 6):06d}"
                 execute("UPDATE users SET login_code_hash = %s, login_code_expires = %s WHERE user_id = %s",
                         (login_code_hash(row["user_id"], code), datetime.now() + timedelta(minutes=LOGIN_CODE_MINUTES), row["user_id"]))
                 commit()
                 if send_mail(row["email"], f"Your sign-in code: {code}",
-                             f"Hello {row['name'].split(' ')[0]},\n\nYour MediLocker sign-in code is {code}.\n"
+                             f"Hello {row['name'].split(' ')[0]},\n\nYour Health Portfolio sign-in code is {code}.\n"
                              f"It works once, for {LOGIN_CODE_MINUTES} minutes.\n\n"
                              "If you are not signing in right now, someone knows your password: change it in Profile.\n",
                              "the sign-in code"):
@@ -1113,7 +1034,7 @@ def two_step():
             return redirect(url_for("two_step"))
         row = second_step_row("user", user["user_id"])
     return render_template("two_step.html", base="base.html", error=error, message=message, codes=codes,
-                           can_turn_off=True, action=url_for("two_step"), staff=False,
+                           can_turn_off=True, action=url_for("two_step"),
                            **two_step_page_data(row, user["username"]))
 
 
@@ -1122,8 +1043,7 @@ def two_step():
 
 @app.route("/privacy")
 def privacy_notice():
-    return render_template("privacy.html", P=P,
-                           emergency_hours=EMERGENCY_HOURS, contact_name=mailer.setting("GRIEVANCE_NAME", "the grievance officer"),
+    return render_template("privacy.html", P=P, contact_name=mailer.setting("GRIEVANCE_NAME", "the grievance officer"),
                            contact_email=mailer.setting("GRIEVANCE_EMAIL", ""))
 
 
@@ -1134,10 +1054,6 @@ def more_page():
     return render_template("more.html")
 
 
-@app.route("/leaflet")
-def leaflet():
-    """The printable patient leaflet for pilot clinics (version 5.0)."""
-    return render_template("leaflet.html")
 
 
 @app.route("/privacy/update", methods=["GET", "POST"])
@@ -1160,55 +1076,17 @@ def notice_update():
     return render_template("notice_update.html", P=P, error=error, next_url=next_url, first=not user["notice_version"])
 
 
-def set_locker_enabled(user, on):
-    """Withdraw or give MediLocker consent. Off: hospitals can't find the person, waiting requests are
-    cancelled and open access ends now. No commit."""
-    uid = user["user_id"]
-    t = datetime.now().replace(microsecond=0)
-    execute("UPDATE users SET locker_enabled = %s WHERE user_id = %s", (on, uid))
-    record_consent(uid, "MEDILOCKER", "GIVEN" if on else "WITHDRAWN")
-    if not on:
-        execute("""UPDATE access_requests SET status = 'REVOKED', expires_at = %s, decided_via = 'WITHDRAWN'
-                   WHERE patient_id = %s AND status = 'APPROVED' AND expires_at > %s""", (t, uid, t))
-        execute("""UPDATE access_requests SET status = 'DENIED', decided_at = %s, decided_via = 'WITHDRAWN', code_hash = NULL
-                   WHERE patient_id = %s AND status = 'PENDING'""", (t, uid))
-
-
 @app.route("/rights", methods=["GET", "POST"])
 @login_required
 def rights_page():
-    """Your data rights: consent, copies, corrections, erasure, a nominee, and grievances."""
+    """Your data rights: consent, copies, corrections, erasure and grievances."""
     user = g.user
     uid = user["user_id"]
     f = request.form
     errors = {}
     if request.method == "POST":
         action = f.get("action")
-        if action in ("locker_off", "locker_on"):
-            on = action == "locker_on"
-            if not on and not check_password_hash(user["password_hash"], f.get("current_password", "")):
-                errors["locker"] = "Your password is not correct."
-            elif on and f.get("consent") != "yes":
-                errors["locker"] = "Tick the box to agree to MediLocker again."
-            else:
-                set_locker_enabled(user, on)
-                commit()
-                flash("MediLocker is on again. Hospitals still need your approval for every request." if on else
-                      "MediLocker is off. Hospitals can no longer find your number, and any open access has ended.", "success")
-                return redirect(url_for("rights_page") + "#consent")
-        elif action == "nominee":
-            link_id = f.get("link_id", type=int)
-            if link_id:
-                ok = query_one("""SELECT link_id FROM guardian_links WHERE link_id = %s AND patient_id = %s AND status = 'ACTIVE'""",
-                               (link_id, uid))
-                if not ok:
-                    errors["nominee"] = "Choose one of your guardians."
-            if not errors:
-                execute("UPDATE users SET nominee_link_id = %s WHERE user_id = %s", (link_id or None, uid))
-                commit()
-                flash("Nominee saved." if link_id else "Nominee removed.", "success")
-                return redirect(url_for("rights_page") + "#nominee")
-        elif action == "grievance":
+        if action == "grievance":
             category, text = f.get("category", ""), (f.get("text") or "").strip()
             errors["grievance"] = rate_limited("grievance") or P.check_grievance(category, text)
             if not errors["grievance"]:
@@ -1232,14 +1110,12 @@ def rights_page():
         else:
             abort(400)
     consents = query("SELECT purpose, action, notice_version, at FROM consent_records WHERE user_id = %s ORDER BY at, consent_id", (uid,))
-    guardians = query("""SELECT l.link_id, u.name, l.relationship FROM guardian_links l JOIN users u ON u.user_id = l.guardian_user_id
-                         WHERE l.patient_id = %s AND l.status = 'ACTIVE' ORDER BY u.name""", (uid,))
     grievances = query("SELECT ref, category, text, status, reply, created_at, answered_at FROM grievances WHERE user_id = %s "
                        "ORDER BY created_at DESC", (uid,))
     for gr in grievances:
         gr["due"] = P.reply_due(gr["created_at"])
     return render_template("rights.html", P=P, user=user, errors=errors, form=f, consents=consents,
-                           now_on=P.latest_consents(consents), guardians=guardians, grievances=grievances,
+                           now_on=P.latest_consents(consents), grievances=grievances,
                            contact_email=mailer.setting("GRIEVANCE_EMAIL", ""))
 
 
@@ -1252,39 +1128,43 @@ def export_everything():
     data = {
         "exported_at": datetime.now().isoformat(timespec="seconds"),
         "account": {k: g.user[k] for k in ("username", "name", "date_of_birth", "gender", "height_cm", "weight_kg",
-                                           "activity_level", "smoking_status", "blood_group", "email", "locker_id",
-                                           "abha_number", "created_at")},
+                                           "activity_level", "smoking_status", "blood_group", "email", "created_at")},
         "results": rows("""SELECT t.test_name, t.unit, hr.`value`, hr.test_date, hr.remarks FROM health_records hr
                            JOIN test_types t ON t.test_id = hr.test_id WHERE hr.user_id = %s ORDER BY hr.test_date"""),
         "lifestyle": rows("SELECT * FROM lifestyle_records WHERE user_id = %s ORDER BY record_date"),
         "conditions": rows("SELECT name, diagnosed_on, is_active, notes FROM conditions WHERE user_id = %s"),
         "allergies": rows("SELECT substance, reaction, severity FROM allergies WHERE user_id = %s"),
         "medicines": rows("SELECT kind, name, dose, how_often, reason, start_date, end_date FROM medications WHERE user_id = %s"),
-        "checkups": rows("SELECT check_key, done_on, next_due, notes FROM checkups_done WHERE user_id = %s"),
-        "medilocker": {
-            "requests": rows("""SELECT r.created_at, h.name AS hospital, r.purpose, r.purpose_note, r.scopes, r.hours, r.kind,
-                                       r.status, r.decided_via, r.decided_at, r.expires_at, r.reason
-                                FROM access_requests r JOIN hospitals h ON h.hospital_id = r.hospital_id
-                                WHERE r.patient_id = %s ORDER BY r.created_at"""),
-            "access_log": rows("""SELECT a.at, h.name AS hospital, s.name AS staff, s.role, a.section FROM access_log a
-                                  JOIN hospitals h ON h.hospital_id = a.hospital_id JOIN staff s ON s.staff_id = a.staff_id
-                                  WHERE a.patient_id = %s ORDER BY a.at"""),
-            "visit_records": rows("""SELECT v.visit_date, h.name AS hospital, s.name AS doctor, v.diagnosis, v.treatment, v.notes,
-                                            v.follow_up FROM visit_records v JOIN hospitals h ON h.hospital_id = v.hospital_id
-                                     JOIN staff s ON s.staff_id = v.staff_id WHERE v.patient_id = %s ORDER BY v.visit_date"""),
-            "reported_history": rows("""SELECT created_at, reporter_type, reporter_name, relationship, category, text, verified_at
-                                        FROM reported_history WHERE patient_id = %s ORDER BY created_at"""),
-            "guardians": rows("""SELECT u.name, l.relationship, l.status FROM guardian_links l JOIN users u ON u.user_id = l.guardian_user_id
-                                 WHERE l.patient_id = %s"""),
-            "guardian_of": rows("""SELECT u.name, l.relationship, l.status FROM guardian_links l JOIN users u ON u.user_id = l.patient_id
-                                   WHERE l.guardian_user_id = %s"""),
-        },
+        "doctor_visits": rows("SELECT visit_date, doctor, reason, notes, next_visit FROM doctor_visits WHERE user_id = %s ORDER BY visit_date"),
+        "family_links": query("""SELECT u.username AS other_person,
+                                        CASE WHEN l.from_user = %s THEN l.from_relation ELSE l.to_relation END AS relation,
+                                        l.status, l.created_at, l.accepted_at
+                                 FROM family_links l JOIN users u
+                                   ON u.user_id = CASE WHEN l.from_user = %s THEN l.to_user ELSE l.from_user END
+                                 WHERE l.from_user = %s OR l.to_user = %s""", (uid, uid, uid, uid)),
         "consent_records": rows("SELECT purpose, action, notice_version, at FROM consent_records WHERE user_id = %s ORDER BY at"),
         "grievances": rows("SELECT ref, category, text, status, reply, created_at, answered_at FROM grievances WHERE user_id = %s"),
     }
     body = json.dumps(data, indent=2, ensure_ascii=False, default=str)
     return Response(body, mimetype="application/json",
                     headers={"Content-Disposition": f"attachment; filename=health-portfolio-everything-{date.today()}.json"})
+
+
+@app.route("/export/fhir.json")
+@login_required
+def export_fhir():
+    """The whole record as FHIR R4, for another app, a doctor's system or ABDM later (version 4.2)."""
+    user = g.user
+    uid = user["user_id"]
+    import documents as D
+    bundle = fhir_export.build_bundle(
+        user, user_records(user),
+        query("SELECT name, diagnosed_on, is_active, notes, icd10_code FROM conditions WHERE user_id = %s", (uid,)),
+        allergies_of(uid, "substance, reaction, severity", worst_first=True),
+        query("""SELECT name, dose, how_often, kind, reason, start_date, end_date FROM medications WHERE user_id = %s""", (uid,)),
+        documents=D.documents_of(uid))
+    return Response(json.dumps(bundle, indent=2, ensure_ascii=False), mimetype="application/fhir+json",
+                    headers={"Content-Disposition": f"attachment; filename=health-record-fhir-{date.today()}.json"})
 
 
 @app.route("/logout", methods=["POST"])
@@ -1607,7 +1487,7 @@ def stop_reminders(token):
         return render_template("notice.html", title="Reminders stopped",
                                message="You will get no more reminder emails. You can switch them on again in Profile.")
     return render_template("notice.html", title="Stop reminder emails?",
-                           message="Press the button to stop all MediLocker reminder emails.",
+                           message="Press the button to stop all Health Portfolio reminder emails.",
                            confirm_label="Stop reminder emails")
 
 # ====================================================================== install on a phone, health check
@@ -1618,7 +1498,7 @@ def manifest():
     """Lets phones and computers install the app (Add to Home screen)."""
     icon = lambda size, purpose="any": {"src": url_for("static", filename=f"icons/icon-{size}{'-maskable' if purpose == 'maskable' else ''}.png"),
                                         "sizes": f"{size}x{size}", "type": "image/png", "purpose": purpose}
-    data = {"name": "MediLocker", "short_name": "MediLocker", "start_url": "/dashboard", "scope": "/",
+    data = {"name": "Health Portfolio", "short_name": "Health Portfolio", "start_url": "/dashboard", "scope": "/",
             "display": "standalone", "background_color": "#f2f2f7", "theme_color": "#0b7a6f",
             "description": "Your lab results, check-ups and health record in one place.",
             "icons": [icon(192), icon(512), icon(512, "maskable")]}
@@ -1628,7 +1508,7 @@ def manifest():
 @app.route("/sw.js")
 def service_worker():
     """The service worker must be served from the top of the site to look after every page."""
-    return send_from_directory(app.static_folder, "js/sw.js", mimetype="application/javascript")
+    return send_from_directory(app.static_folder, "js/sw.js", mimetype="application/javascript", max_age=0)
 
 
 @app.route("/offline")
@@ -1663,15 +1543,18 @@ def dashboard():
     by_category = {}
     for r in sorted(latest, key=lambda r: (r["category_id"], r["test_id"])):
         by_category.setdefault(r["category_name"], []).append(r)
-    due = [c for c in checkups_for(user, latest, user_flags(user["user_id"]))
-           if c["state"] in ("overdue", "missing", "soon")]
+    suggestions = suggested_checkups(rows)
+    upcoming = upcoming_visits(doctor_visits(user["user_id"]))
 
     return render_template(
         "dashboard.html", user=user, total_records=len(rows), tests_tracked=len(latest),
         counts=counts, borderline=borderline, attention=attention, stale=stale, by_category=by_category,
         recent=rows[:5], body=bmi(user["height_cm"], user["weight_kg"]),
-        week=lifestyle_summary(user, 7), due=due[:5], due_total=len(due),
+        week=lifestyle_summary(user, 7), upcoming=upcoming[:3], suggestions=suggestions[:3],
+        more_coming=max(0, len(upcoming) - 3) + max(0, len(suggestions) - 3),
         needs_recovery_code=(not user["recovery_hash"]) and not user.get("managed_by"),
+        link_requests=query("""SELECT u.name FROM family_links l JOIN users u ON u.user_id = l.from_user
+                               WHERE l.to_user = %s AND l.status = 'PENDING'""", (g.owner["user_id"],)),
         greeting=greeting_for(datetime.now().hour), ring=in_range_ring(counts, len(latest)),
         last_result=max((r["test_date"] for r in latest), default=None))
 
@@ -2414,9 +2297,9 @@ def record_page():
                 errors["condition"] = err
             else:
                 code = code or STD.suggest_icd10(name)     # a name picked from the list brings its code
-                insert("""INSERT INTO conditions (user_id, name, diagnosed_on, notes, icd10_code, is_sensitive)
-                          VALUES (%s, %s, %s, %s, %s, %s)""",
-                       (uid, enc(name), since, enc(clean_text(f.get("notes"), 255)), code, f.get("private") == "1"))
+                insert("""INSERT INTO conditions (user_id, name, diagnosed_on, notes, icd10_code)
+                          VALUES (%s, %s, %s, %s, %s)""",
+                       (uid, enc(name), since, enc(clean_text(f.get("notes"), 255)), code))
                 commit()
                 flash(f"{name} added to your conditions.", "success")
                 return redirect(url_for("record_page") + "#conditions")
@@ -2458,12 +2341,10 @@ def record_page():
             if err:
                 errors["medicine"] = err
             else:
-                slots = ",".join(s for s in DOSE_SLOTS if s in f.getlist("dose_times"))
-                insert("""INSERT INTO medications (user_id, name, dose, how_often, kind, reason, start_date, end_date,
-                                                   dose_times, is_sensitive)
-                          VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                insert("""INSERT INTO medications (user_id, name, dose, how_often, kind, reason, start_date, end_date)
+                          VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
                        (uid, enc(name), enc(clean_text(f.get("dose"), 60)), enc(clean_text(f.get("how_often"), 60)),
-                        kind, enc(clean_text(f.get("reason"), 100)), start, end, slots or None, f.get("private") == "1"))
+                        kind, enc(clean_text(f.get("reason"), 100)), start, end))
                 commit()
                 flash(f"{name} added to your {'supplements' if kind == 'SUPPLEMENT' else 'medicines'}.", "success")
                 return redirect(url_for("record_page") + "#medicines")
@@ -2480,14 +2361,6 @@ def record_page():
                 flash("That medicine was not found.", "error")
             return redirect(url_for("record_page") + "#medicines")
 
-        elif action in ("private_condition", "private_medicine"):
-            table, key = RECORD_TABLES[action[8:]]   # from the fixed dictionary, never from the form
-            n = execute(f"""UPDATE {table} SET is_sensitive = CASE WHEN is_sensitive THEN FALSE ELSE TRUE END
-                            WHERE {key} = %s AND user_id = %s""", (item_id, uid))
-            commit()
-            flash_done(n, "Updated: private records are shown to a hospital only when you say so.", "That item was not found.")
-            return redirect(url_for("record_page"))
-
         elif action in ("delete_condition", "delete_allergy", "delete_medicine"):
             table, key = RECORD_TABLES[action[7:]]   # from the fixed dictionary, never from the form
             n = execute(f"DELETE FROM {table} WHERE {key} = %s AND user_id = %s", (item_id, uid))
@@ -2497,97 +2370,85 @@ def record_page():
         else:
             abort(400)
 
-    conditions = by_text(query("""SELECT condition_id, name, diagnosed_on, is_active, notes, icd10_code, is_sensitive FROM conditions
+    conditions = by_text(query("""SELECT condition_id, name, diagnosed_on, is_active, notes, icd10_code FROM conditions
                                   WHERE user_id = %s""", (uid,)), lambda c: not c["is_active"], "name")
     allergies = allergies_of(uid)
-    meds = query("""SELECT medication_id, name, dose, how_often, kind, reason, start_date, end_date, dose_times, is_sensitive
+    meds = query("""SELECT medication_id, name, dose, how_often, kind, reason, start_date, end_date
                     FROM medications WHERE user_id = %s""", (uid,))
     for m in meds:
         m["current"] = m["end_date"] is None or m["end_date"] > date.today()
     meds = by_text(meds, lambda m: not m["current"], "kind", "name")
     return render_template("record.html", user=user, conditions=conditions, allergies=allergies, meds=meds, icd10=STD.ICD10,
-                           dose_slots=DOSE_SLOTS,
                            errors=errors, form=f, severities=ALLERGY_SEVERITIES)
 
-# ====================================================================== check-ups and heart risk
+# ====================================================================== check-ups: doctor visits and suggested check-ups
 
 
-def valid_check_key(key):
-    if key in CHECKS:
-        return True
-    m = key.startswith("retest-") and key[7:].isdigit() and int(key[7:]) in tests_by_id()
-    return bool(m)
+def doctor_visits(user_id):
+    return query("""SELECT visit_id, visit_date, doctor, reason, notes, next_visit FROM doctor_visits
+                    WHERE user_id = %s ORDER BY visit_date DESC, visit_id DESC""", (user_id,))
+
+
+def upcoming_visits(visits, today=None):
+    """Planned visits (a future date) and next visits the doctor advised, soonest first."""
+    today = today or date.today()
+    out = []
+    for v in visits:
+        if v["visit_date"] >= today:
+            out.append(dict(v, when=v["visit_date"], planned=True))
+        elif v["next_visit"] and v["next_visit"] >= today:
+            out.append(dict(v, when=v["next_visit"], planned=False))
+    return sorted(out, key=lambda v: v["when"])
 
 
 @app.route("/checkups", methods=["GET", "POST"])
 @login_required
 def checkups_page():
+    """Two parts: doctor visits the person adds, and check-ups suggested by results that stay off."""
     user = g.user
     uid = user["user_id"]
-    error, error_key = None, None
+    error = None
+    f = request.form
     if request.method == "POST":
-        f = request.form
         action = f.get("action")
-        if action == "done":
-            key = f.get("check_key", "")
-            done_on, error = read_optional_date(f, "done_on", "Date", user)
-            nxt, err2 = read_optional_date(f, "next_due", "Next date", user, allow_future=True)
-            error = ((None if valid_check_key(key) else "Unknown check-up.")
-                     or error or (None if done_on else "Please enter the date it was done.") or err2
-                     or (None if not nxt or nxt > done_on else "The next date must be after the date it was done."))
-            if error:
-                error_key = key
-            else:
-                notes = clean_text(f.get("notes"), 255)
-                existing = query_one("""SELECT checkup_id FROM checkups_done
-                                        WHERE user_id = %s AND check_key = %s AND done_on = %s""", (uid, key, done_on))
-                if existing:
-                    execute("UPDATE checkups_done SET next_due = %s, notes = %s WHERE checkup_id = %s",
-                            (nxt, enc(notes), existing["checkup_id"]))
-                else:
-                    insert("""INSERT INTO checkups_done (user_id, check_key, done_on, next_due, notes)
-                              VALUES (%s, %s, %s, %s, %s)""", (uid, key, done_on, nxt, enc(notes)))
+        if action == "add_visit":
+            visit_date, error = read_optional_date(f, "visit_date", "Date", user, allow_future=True)
+            nxt, err2 = read_optional_date(f, "next_visit", "Next visit", user, allow_future=True)
+            doctor = clean_text(f.get("doctor"), 100)
+            error = (error or (None if visit_date else "Please enter the date of the visit.")
+                     or (None if doctor else "Please write the doctor's or clinic's name.") or err2
+                     or (None if not nxt or nxt > visit_date else "The next visit must be after this one."))
+            if not error:
+                insert("""INSERT INTO doctor_visits (user_id, visit_date, doctor, reason, notes, next_visit)
+                          VALUES (%s, %s, %s, %s, %s, %s)""",
+                       (uid, visit_date, enc(doctor), enc(clean_text(f.get("reason"), 100)),
+                        enc(clean_text(f.get("notes"), 255)), nxt))
                 commit()
-                flash(f"Marked as done on {nice_date(done_on)}.", "success")
-                return redirect(url_for("checkups_page"))
-        elif action == "undo":
-            n = execute("DELETE FROM checkups_done WHERE checkup_id = %s AND user_id = %s",
-                        (f.get("id", type=int), uid))
+                flash(f"Visit on {nice_date(visit_date)} added.", "success")
+                return redirect(url_for("checkups_page") + "#visits")
+        elif action == "delete_visit":
+            n = execute("DELETE FROM doctor_visits WHERE visit_id = %s AND user_id = %s", (f.get("id", type=int), uid))
             commit()
-            flash_done(n, "Removed.", "That entry was not found.")
-            return redirect(url_for("checkups_page") + "#done")
+            flash_done(n, "Visit deleted.", "That visit was not found.")
+            return redirect(url_for("checkups_page") + "#visits")
         else:
             abort(400)
+    visits = doctor_visits(uid)
+    return render_template("checkups.html", visits=visits, upcoming=upcoming_visits(visits),
+                           suggestions=suggested_checkups(user_records(user)), error=error, form=f,
+                           look_back=SUGGEST_LOOK_BACK, min_results=SUGGEST_MIN_RESULTS)
 
-    latest = latest_per_test(user_records(user))
-    conditions = active_conditions(uid)
-    flags = condition_flags([c["name"] for c in conditions])
-    meds = current_medications(uid)
-    plan = checkups_for(user, latest, flags)
-    names = {k: c["name"] for k, c in CHECKS.items()}
-    names.update({f"retest-{t['test_id']}": f"Repeat {t['test_name']}" for t in all_tests()})
-    done = query("""SELECT checkup_id, check_key, done_on, next_due, notes FROM checkups_done
-                    WHERE user_id = %s ORDER BY done_on DESC LIMIT 50""", (uid,))
-    for d in done:
-        d["name"] = names.get(d["check_key"], d["check_key"])
-    return render_template("checkups.html", plan=plan, risk=heart_risk_for(user, latest, flags, meds),
-                           flags=flags, conditions=conditions, done=done, error=error, error_key=error_key,
-                           age=calc_age(user["date_of_birth"], date.today()))
-
-# ====================================================================== MediLocker
-# medilocker.py imports helpers from this module. When the app is started with "python app.py"
+# ====================================================================== family, documents, sharing
+# These modules import helpers from this module. When the app is started with "python app.py"
 # this module is called __main__, so it is also registered as "app" first, so there is only ever one app.
 sys.modules.setdefault("app", sys.modules[__name__])
-import medilocker  # noqa: E402
-
-app.register_blueprint(medilocker.bp)
-import family  # noqa: E402  version 5.0: family profiles and children's lockers
+import family  # noqa: E402  version 5.0: family profiles
 app.register_blueprint(family.bp)
 import documents  # noqa: E402  version 5.0: the document vault
 app.register_blueprint(documents.bp)
-import sharing  # noqa: E402  version 5.0: read-only links for a doctor or carer
+import sharing  # noqa: E402  share with a doctor: a link to a structured doctor's report
 app.register_blueprint(sharing.bp)
-import phone_import  # noqa: E402  version 5.0: phone health apps, medicine chart and doses
+import phone_import  # noqa: E402  version 5.0: phone health apps
 app.register_blueprint(phone_import.bp)
 
 if __name__ == "__main__":

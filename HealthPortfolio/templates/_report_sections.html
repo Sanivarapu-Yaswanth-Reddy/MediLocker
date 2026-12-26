@@ -1,0 +1,37 @@
+{#- The doctor's report sections: used by the doctor's link (share_view.html) and by linked family (family_view.html). -#}
+<section class="panel"><h2>1. Summary</h2>
+  <p><b>Allergies:</b> {% for a in d.allergies %}{{ a.substance }} ({{ a.severity|lower }}{% if a.reaction %}: {{ a.reaction }}{% endif %}){{ '; ' if not loop.last }}{% else %}none recorded{% endfor %}</p>
+  <p><b>Active conditions:</b> {% for c in d.conditions %}{{ c.name }}{% if c.icd10_code %} <span class="code-tag">{{ c.icd10_code }}</span>{% endif %}{% if c.diagnosed_on %} (since {{ c.diagnosed_on|nice_date }}){% endif %}{{ '; ' if not loop.last }}{% else %}none recorded{% endfor %}</p>
+  <p><b>Current medicines:</b> {% for m in d.meds %}{{ m.name }}{% if m.dose %} {{ m.dose }}{% endif %}{% if m.how_often %}, {{ m.how_often }}{% endif %}{{ '; ' if not loop.last }}{% else %}none recorded{% endfor %}</p>
+  {% if d.past_conditions %}<p><b>Past conditions:</b> {% for c in d.past_conditions %}{{ c.name }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+</section>
+
+<section class="panel"><h2>2. Results outside the range</h2>
+  {% if d.abnormal %}<div class="table-wrap"><table class="data"><thead><tr><th>Test</th><th class="num">Value</th><th>Status</th><th>Range</th><th>Date</th></tr></thead><tbody>
+    {% for x in d.abnormal %}<tr><td>{{ x.test_name }}</td><td class="num">{{ x.val|num }} <small class="muted">{{ x.unit }}</small></td><td>{{ ui.status_badge(x) }}</td><td>{{ ui.range_of(x) }}</td><td class="nowrap">{{ x.test_date|nice_date }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="empty">Every latest result is in range.</p>{% endif %}
+</section>
+
+<section class="panel"><h2>3. All latest results</h2>
+  {% if d.groups %}<p class="small muted">{{ d.total }} results saved; the newest of each test is shown, with the trend of up to 8 results.</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Test</th><th class="num">Latest</th><th>Status</th><th>Range</th><th>Date</th><th>Trend</th></tr></thead>
+    {% for cat, items in d.groups.items() %}<tbody><tr class="group"><th colspan="6">{{ cat }}</th></tr>{% for x in items %}
+      <tr><td>{{ x.test_name }}</td><td class="num">{{ x.val|num }} <small class="muted">{{ x.unit }}</small></td><td>{{ ui.status_badge(x) }}</td>
+        <td>{{ ui.range_of(x) }}</td><td class="nowrap">{{ x.test_date|nice_date }}</td>
+        <td>{% if d.trends.get(x.test_id) %}<svg class="spark" width="120" height="28" viewBox="0 0 120 28" role="img" aria-label="Trend"><polyline points="{{ d.trends[x.test_id] }}"/></svg>{% endif %}</td></tr>{% endfor %}</tbody>{% endfor %}
+  </table></div>{% else %}<p class="empty">No results saved yet.</p>{% endif %}
+</section>
+
+<section class="panel"><h2>4. Lifestyle, last 30 days</h2>
+  {% if d.lifestyle %}<ul class="targets">{% for it in d.lifestyle['items'] %}{{ ui.target_row(it) }}{% endfor %}</ul>
+    <p class="small muted">Averages of {{ d.lifestyle.days }} logged day{{ 's' if d.lifestyle.days != 1 }}.</p>
+  {% else %}<p class="empty">Nothing logged in the last 30 days.</p>{% endif %}
+</section>
+
+<section class="panel"><h2>5. Documents</h2>
+  {% if d.docs %}<div class="table-wrap"><table class="data"><thead><tr><th>Document</th><th>Kind</th><th>Date</th></tr></thead><tbody>
+    {% for doc in d.docs %}<tr><td><a href="{{ url_for('fam.linked_document', link_id=link_id, doc_id=doc.document_id) if link_id else url_for('share.view_document', token=token, doc_id=doc.document_id) }}">{{ doc.title }}</a></td>
+      <td>{{ d.categories.get(doc.category, doc.category) }}</td><td class="nowrap">{{ doc.doc_date|nice_date if doc.doc_date else '—' }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="empty">No documents.</p>{% endif %}
+</section>
+<p class="small muted">General information based on typical reference ranges, which differ between labs. Not a diagnosis.</p>

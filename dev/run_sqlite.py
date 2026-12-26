@@ -8,8 +8,8 @@ HealthPortfolio/sqlite_demo.py, which the free online demo uses too.
 A missing database file is created, filled with the reference data and seeded with the demo users."""
 import os, sys
 
-PROJECT = sys.argv[1]
-DBFILE = sys.argv[2]
+PROJECT = os.path.abspath(sys.argv[1])
+DBFILE = os.path.abspath(sys.argv[2])
 sys.path.insert(0, PROJECT)
 os.chdir(PROJECT)
 os.environ["FLASK_DEBUG"] = "1"

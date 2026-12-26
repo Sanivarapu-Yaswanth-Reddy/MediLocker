@@ -13,9 +13,8 @@ from decimal import Decimal
 
 from werkzeug.security import generate_password_hash
 
-import locker_logic as L
 import privacy as P
-from app import app, assign_locker_id, new_recovery_code, normalise_code, record_consent, store_result, tests_by_id
+from app import app, new_recovery_code, normalise_code, record_consent, store_result, tests_by_id
 from db import commit, execute, insert, query, query_one
 from fieldcrypt import blind, enc
 
@@ -51,7 +50,8 @@ DEMO_USERS = [
         "conditions": [("Iron deficiency anaemia", 11, False, "Treated with iron tablets")],
         "medications": [("Vitamin D3", "60,000 IU", "once a week", "SUPPLEMENT", "Vitamin D deficiency", 11, None),
                         ("Ferrous sulphate", "200 mg", "once a day", "MEDICINE", "Anaemia", 11, 5)],
-        "checkups": [("dental", 7), ("cervical", 26), ("tetanus", 50)],
+        "visits": [(7, "Dr Kavya Rao, City Clinic", "Yearly check-up", "All normal. Repeat vitamin D in 3 months.", None),
+                   (-2, "Dr Kavya Rao, City Clinic", "Vitamin D follow-up", None, None)],
         "weights": (59.6, 58.5), "waist": 76,
     },
     {
@@ -78,7 +78,8 @@ DEMO_USERS = [
         "conditions": [("High blood pressure", 30, True, None), ("Prediabetes", 14, True, "Diet and walking")],
         "medications": [("Amlodipine", "5 mg", "once a day", "MEDICINE", "Blood pressure", 9, None),
                         ("Atorvastatin", "10 mg", "once a day at night", "MEDICINE", "Cholesterol", 10, None)],
-        "checkups": [("dental", 15), ("eyes", 30)],
+        "visits": [(3, "Dr Arjun Mehta, Heart Care Clinic", "Blood pressure review", "Amlodipine continued. Walk daily.", -3),
+                   (15, "Dr Arjun Mehta, Heart Care Clinic", "High blood pressure found", "Started amlodipine 5 mg.", None)],
         "weights": (88.4, 86), "waist": 101,
     },
 ]
@@ -88,15 +89,10 @@ def delete_user(username):
     row = query_one("SELECT user_id FROM users WHERE username = %s", (username,))
     if row:
         uid = row["user_id"]
-        execute("UPDATE access_requests SET decided_by_user_id = NULL WHERE decided_by_user_id = %s", (uid,))
-        for table in ("access_log", "visit_records", "reported_history", "access_requests"):
-            execute(f"DELETE FROM {table} WHERE patient_id = %s", (uid,))
-        execute("UPDATE users SET nominee_link_id = NULL WHERE nominee_link_id IN "
-                "(SELECT link_id FROM guardian_links WHERE patient_id = %s OR guardian_user_id = %s)", (uid, uid))
-        execute("DELETE FROM guardian_links WHERE patient_id = %s OR guardian_user_id = %s", (uid, uid))
         execute("UPDATE grievances SET user_id = NULL WHERE user_id = %s", (uid,))
+        execute("DELETE FROM family_links WHERE from_user = %s OR to_user = %s", (uid, uid))
         for table in ("health_alerts", "health_records", "lifestyle_records", "conditions", "allergies",
-                      "medications", "checkups_done", "consent_records", "user_devices", "users"):
+                      "medications", "doctor_visits", "consent_records", "user_devices", "documents", "share_links", "users"):
             execute(f"DELETE FROM {table} WHERE user_id = %s", (uid,))
         commit()
 
@@ -125,73 +121,6 @@ def seed_lifestyle(uid, rng, sleep_base, steps_base, weight=None, waist=None):
     commit()
 
 
-DEMO_HOSPITAL = "DEMOCITY"
-# Demo staff share this authenticator secret (version 4.1: staff need two-step sign-in). Add it to an
-# authenticator app as "City Care demo", or print the current code with:  python ../dev/demo_code.py
-# It is public, like the demo password: never give a real account a secret from source code.
-DEMO_TOTP_SECRET = "DEMOCITYDEMOCITYDEMOCITYDEMOCITY"
-DEMO_STAFF = [("demo_doctor", "Arjun Rao", "DOCTOR", "KMC-104522"), ("demo_nurse", "Priya Nair", "NURSE", None),
-              ("demo_desk", "Sanjay Kumar", "DESK", None)]
-
-
-def seed_medilocker(users):
-    """A demo hospital with four staff, Asha as guardian of her father Ravi, and one past visit of Ravi's."""
-    from medilocker import create_hospital
-    old = query_one("SELECT hospital_id FROM hospitals WHERE hospital_code = %s", (DEMO_HOSPITAL,))
-    if old:
-        hid = old["hospital_id"]
-        for table in ("access_log", "visit_records", "reported_history", "access_requests"):
-            execute(f"DELETE FROM {table} WHERE hospital_id = %s", (hid,))
-        execute("DELETE FROM lookup_attempts WHERE staff_id IN (SELECT staff_id FROM staff WHERE hospital_id = %s)", (hid,))
-        execute("DELETE FROM hospital_terms WHERE hospital_id = %s", (hid,))
-        execute("DELETE FROM staff WHERE hospital_id = %s", (hid,))
-        execute("DELETE FROM hospitals WHERE hospital_id = %s", (hid,))
-    hid, code, _ = create_hospital("City Care Hospital (demo)", "Bengaluru", "demo_admin", "Meera Iyer",
-                                   code=DEMO_HOSPITAL, admin_password=DEMO_PASSWORD)
-    staff = {}
-    for username, name, role, reg in DEMO_STAFF:
-        staff[username] = insert("""INSERT INTO staff (hospital_id, username, name, role, registration_no, password_hash,
-                                                       must_change_password) VALUES (%s, %s, %s, %s, %s, %s, FALSE)""",
-                                 (hid, username, name, role, reg, generate_password_hash(DEMO_PASSWORD)))
-    execute("UPDATE staff SET totp_secret = %s WHERE hospital_id = %s", (enc(DEMO_TOTP_SECRET), hid))
-    insert("INSERT INTO hospital_terms (hospital_id, staff_id, terms_version, accepted_at) VALUES (%s, %s, %s, %s)",
-           (hid, staff["demo_admin"] if "demo_admin" in staff else query_one(
-               "SELECT staff_id FROM staff WHERE hospital_id = %s AND username = 'demo_admin'", (hid,))["staff_id"],
-            P.TERMS_VERSION, datetime.now().replace(microsecond=0)))
-    asha, ravi = users["demo_asha"], users["demo_ravi"]
-    insert("""INSERT INTO guardian_links (patient_id, guardian_user_id, relationship, status, created_at)
-              VALUES (%s, %s, 'Daughter', 'ACTIVE', %s)""", (ravi, asha, datetime.now().replace(microsecond=0)))
-
-    # three months ago: Ravi approved a 24-hour request for a blood pressure review
-    asked = datetime.combine(months_ago(3), datetime.min.time()).replace(hour=10, minute=5)
-    t = lambda minutes: asked + timedelta(minutes=minutes)
-    rid = insert("""INSERT INTO access_requests (patient_id, hospital_id, staff_id, purpose, purpose_note, scopes, hours,
-                                                 status, decided_by_user_id, decided_via, created_at, decided_at, expires_at)
-                    VALUES (%s, %s, %s, 'followup', %s, 'summary,labs,history', 24,
-                            'APPROVED', %s, 'APP', %s, %s, %s)""",
-                 (ravi, hid, staff["demo_desk"], enc("Blood pressure review"), ravi, asked, t(2), t(2) + timedelta(hours=24)))
-    for minutes, who, section in ((6, "demo_nurse", "summary"), (9, "demo_doctor", "summary"), (10, "demo_doctor", "labs"),
-                                  (12, "demo_nurse", "write:history"), (14, "demo_doctor", "verify"), (20, "demo_doctor", "write:visit")):
-        insert("""INSERT INTO access_log (request_id, staff_id, patient_id, hospital_id, section, at)
-                  VALUES (%s, %s, %s, %s, %s, %s)""", (rid, staff[who], ravi, hid, section, t(minutes)))
-    insert("""INSERT INTO reported_history (patient_id, hospital_id, staff_id, request_id, reporter_type, reporter_name,
-                                            relationship, category, text, verified_by_staff_id, verified_at, created_at)
-              VALUES (%s, %s, %s, %s, 'GUARDIAN', %s, 'Daughter', 'family', %s, %s, %s, %s)""",
-           (ravi, hid, staff["demo_nurse"], rid, enc("Asha (demo)"), enc("His elder brother had a heart attack at 55."),
-            staff["demo_doctor"], t(14), t(12)))
-    visit = {"patient_id": ravi, "hospital_id": hid, "staff_id": staff["demo_doctor"], "visit_date": months_ago(3),
-             "diagnosis": "Hypertension, stage 1: review", "treatment": "Continue Amlodipine 5 mg once a day. Less salt, walk 30 minutes daily.",
-             "notes": "BP 138/88 in clinic. Lipids high: Atorvastatin 10 mg started.", "follow_up": months_ago(0, -14),
-             "icd10_code": "I10"}
-    insert("""INSERT INTO visit_records (patient_id, hospital_id, staff_id, request_id, visit_date, diagnosis, icd10_code, treatment,
-                                         notes, follow_up, seal, created_at)
-              VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-           (ravi, hid, staff["demo_doctor"], rid, visit["visit_date"], enc(visit["diagnosis"]), visit["icd10_code"], enc(visit["treatment"]),
-            enc(visit["notes"]), visit["follow_up"], L.seal(visit, app.secret_key), t(20)))
-    commit()
-    return code
-
-
 def seed_record(uid, u):
     """Allergies, conditions, medicines and check-ups. Numbers are months ago."""
     for substance, reaction, sev in u["allergies"]:
@@ -206,9 +135,10 @@ def seed_record(uid, u):
                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
                (uid, enc(name), enc(dose), enc(often), kind, enc(reason), months_ago(start),
                 months_ago(stop) if stop is not None else None))
-    for key, ago in u["checkups"]:
-        insert("INSERT INTO checkups_done (user_id, check_key, done_on, notes) VALUES (%s, %s, %s, %s)",
-               (uid, key, months_ago(ago), enc("All normal")))
+    for ago, doctor, reason, notes, nxt in u["visits"]:     # months ago; a negative number is a planned visit
+        insert("""INSERT INTO doctor_visits (user_id, visit_date, doctor, reason, notes, next_visit)
+                  VALUES (%s, %s, %s, %s, %s, %s)""",
+               (uid, months_ago(ago), enc(doctor), enc(reason), enc(notes), months_ago(nxt) if nxt is not None else None))
     execute("UPDATE users SET smoking_status = %s, blood_group = %s WHERE user_id = %s",
             (u["smoking"], u["blood_group"], uid))
     commit()
@@ -216,7 +146,6 @@ def seed_record(uid, u):
 
 def main():
     rng = random.Random(42)
-    created = {}
     with app.test_request_context():
         tests = tests_by_id()
         for u in DEMO_USERS:
@@ -228,10 +157,8 @@ def main():
                          (u["username"], generate_password_hash(DEMO_PASSWORD),
                           generate_password_hash(normalise_code(code)), u["name"], u["dob"],
                           u["gender"], u["height"], u["weight"], u["activity"]))
-            assign_locker_id(uid)
             # the demo people agreed to the privacy notice when they "registered" (version 4.1)
             record_consent(uid, "ACCOUNT", "GIVEN")
-            record_consent(uid, "MEDILOCKER", "GIVEN")
             execute("UPDATE users SET notice_version = %s WHERE user_id = %s", (P.NOTICE_VERSION, uid))
             commit()
 
@@ -245,13 +172,14 @@ def main():
                                     "test_date": months_ago(m, rng.randint(0, 3)), "remarks": None})
             seed_lifestyle(uid, rng, 7.2 if u["gender"] == "FEMALE" else 6.4,
                            8200 if u["gender"] == "FEMALE" else 5200, u["weights"], Decimal(u["waist"]))
-            created[u["username"]] = uid
-            locker = query_one("SELECT locker_id FROM users WHERE user_id = %s", (uid,))["locker_id"]
-            print(f"Created {u['username']} / {DEMO_PASSWORD}   recovery code: {code}   MediLocker {L.format_locker(locker)}")
-        hcode = seed_medilocker(created)
-        print(f"Demo hospital: code {hcode}, staff demo_admin / demo_doctor / demo_nurse / demo_desk, password {DEMO_PASSWORD}")
-        print(f"  Staff sign-in codes: authenticator secret {DEMO_TOTP_SECRET} (demo only), or run  python dev/demo_code.py")
-    print("Done. Log in at http://127.0.0.1:5000 (hospital staff: /hospital/login)")
+            print(f"Created {u['username']} / {DEMO_PASSWORD}   recovery code: {code}")
+        # the two demo people are family (version 6.1): Asha linked her account with her father Ravi's, and he accepted
+        ids = {r["username"]: r["user_id"] for r in query("SELECT username, user_id FROM users WHERE username IN ('demo_asha', 'demo_ravi')")}
+        now = datetime.now().replace(microsecond=0)
+        insert("""INSERT INTO family_links (from_user, to_user, from_relation, to_relation, status, created_at, accepted_at)
+                  VALUES (%s, %s, 'Father', 'Daughter', 'ACCEPTED', %s, %s)""", (ids["demo_asha"], ids["demo_ravi"], now, now))
+        commit()
+    print("Done. Log in at http://127.0.0.1:5000")
 
 
 if __name__ == "__main__":

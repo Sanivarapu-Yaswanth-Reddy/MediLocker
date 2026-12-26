@@ -4,14 +4,10 @@
   apple_health_export/export.xml inside. The file is read as a stream (it can be large), only the
   record types below are used, and it is parsed with defusedxml, so XML entity tricks ("billion
   laughs") and references to outside files are refused.
-- CSV: any app or spreadsheet that can write columns named like
-  date, steps, weight_kg, sleep_hours, systolic, diastolic, resting_heart_rate.
-
-Both give {date: {field: value}} for the last DAYS days, one value per field per day:
+It gives {date: {field: value}} for the last DAYS days, one value per field per day:
 steps are added up, sleep is added up per night (ending that morning), weight, blood pressure and
 resting heart rate keep the day's last reading.
 """
-import csv
 import io
 import zipfile
 from datetime import date, datetime, timedelta
@@ -103,7 +99,7 @@ def open_apple_export(data):
             raise ImportError_("No export.xml was found in the zip. Use 'Export All Health Data' in the iPhone Health app.")
         info = z.getinfo(names[0])
         if info.file_size > MAX_XML_BYTES:
-            raise ImportError_("That export is too large to read here. Export a shorter period, or use a CSV file.")
+            raise ImportError_("That export is too large to read here. Export a shorter period.")
         return z.read(names[0])
     return data
 
@@ -152,41 +148,6 @@ def parse_apple(xml_bytes, today=None):
         if isinstance(e, ImportError_):
             raise
         raise ImportError_("The export could not be read (the file looks damaged or incomplete).")
-    return _finish(days, today)
-
-
-CSV_NAMES = {"date": "date", "day": "date", "steps": "steps", "step_count": "steps", "weight": "weight_kg", "weight_kg": "weight_kg",
-             "sleep": "sleep_hours", "sleep_hours": "sleep_hours", "systolic": "systolic", "sbp": "systolic",
-             "diastolic": "diastolic", "dbp": "diastolic", "resting_heart_rate": "resting_heart_rate",
-             "resting_hr": "resting_heart_rate", "heart_rate": "resting_heart_rate"}
-
-
-def parse_csv(text, today=None):
-    today = today or date.today()
-    reader = csv.DictReader(io.StringIO(text))
-    if not reader.fieldnames:
-        raise ImportError_("The CSV file is empty.")
-    cols = {name: CSV_NAMES.get(name.strip().lower().replace(" ", "_")) for name in reader.fieldnames}
-    if "date" not in cols.values():
-        raise ImportError_("The CSV file needs a 'date' column (like 2026-12-01).")
-    if len(set(cols.values()) - {None, "date"}) == 0:
-        raise ImportError_("No known columns: use steps, weight_kg, sleep_hours, systolic, diastolic or resting_heart_rate.")
-    days = {}
-    for row in reader:
-        day = None
-        for name, field in cols.items():
-            if field == "date":
-                try:
-                    day = date.fromisoformat((row.get(name) or "").strip()[:10])
-                except ValueError:
-                    day = None
-        if day is None:
-            continue
-        for name, field in cols.items():
-            if field and field != "date":
-                v = _dec(row.get(name))
-                if v is not None:
-                    _store(days, day, field, v)
     return _finish(days, today)
 
 

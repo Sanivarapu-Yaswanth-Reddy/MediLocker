@@ -6,7 +6,7 @@ app.py focused on routes and SQL.
 import copy
 import math
 import re
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 # ---------------------------------------------------------------- numbers
@@ -585,47 +585,6 @@ SMOKING_STATUSES = ("NEVER", "FORMER", "CURRENT")
 ALLERGY_SEVERITIES = ("MILD", "MODERATE", "SEVERE")
 MED_KINDS = ("MEDICINE", "SUPPLEMENT")
 
-# Words that mark a condition, matched anywhere in the name (lower case).
-# Short abbreviations must be whole words, so "bp" does not match "bypass".
-CONDITION_WORDS = {
-    "diabetes": (["diabet", "high sugar", "blood sugar"], ["dm", "t2dm", "t1dm", "sugar"]),
-    "hypertension": (["hypertension", "high blood pressure"], ["bp", "htn"]),
-    "kidney": (["kidney", "renal", "nephro"], ["ckd"]),
-    "heart": (["heart", "coronary", "cardiac", "angina", "stroke", "myocard"], ["cad", "mi"]),
-    "lung": (["asthma", "copd", "lung", "bronch", "emphysema"], []),
-    "thyroid": (["thyroid"], []),
-}
-
-# Common blood pressure medicines, to tell whether blood pressure is treated.
-BP_MEDICINES = ("amlodipine", "telmisartan", "losartan", "olmesartan", "valsartan", "irbesartan",
-                "ramipril", "enalapril", "lisinopril", "perindopril", "metoprolol", "atenolol", "bisoprolol",
-                "nebivolol", "carvedilol", "hydrochlorothiazide", "chlorthalidone", "indapamide", "cilnidipine",
-                "nifedipine", "prazosin", "spironolactone")
-
-
-def _has_word(text, word):
-    return re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", text) is not None
-
-
-def condition_flags(names):
-    """Which known groups a list of condition names belongs to, e.g. {"diabetes", "heart"}."""
-    flags = set()
-    for name in names:
-        # "prediabetes" is not diabetes: take it out before matching
-        t = re.sub(r"pre[- ]?diabet\w*", " ", (name or "").lower())
-        for flag, (parts, words) in CONDITION_WORDS.items():
-            if any(p in t for p in parts) or any(_has_word(t, w) for w in words):
-                flags.add(flag)
-    return flags
-
-
-def is_bp_medicine(name, reason):
-    """True if a medicine is for blood pressure (by its stated reason or a common drug name)."""
-    t = f"{name or ''} {reason or ''}".lower()
-    return (bool(condition_flags([reason or ""]) & {"hypertension"})
-            or any(drug in t for drug in BP_MEDICINES))
-
-
 def clean_text(text, limit):
     """Tidy a free-text form value: single spaces, cut to the column size, None if empty."""
     return " ".join((text or "").split())[:limit] or None
@@ -643,182 +602,68 @@ def egfr_ckd_epi_2021(creatinine, age, gender):
     e = 142 * min(r, 1) ** a * max(r, 1) ** -1.200 * 0.9938 ** age
     return round(e * (1.012 if female else 1))
 
+# ---------------------------------------------------------------- suggested check-ups
 
-# D'Agostino et al., "General cardiovascular risk profile for use in primary care:
-# the Framingham Heart Study", Circulation 2008. 10-year risk of any cardiovascular
-# event, for people aged 30 to 74 without heart disease.
-FRAMINGHAM = {
-    "MALE": {"age": 3.06117, "tc": 1.12370, "hdl": -0.93263, "sbp": 1.93303, "sbp_treated": 1.99881,
-             "smoker": 0.65451, "diabetes": 0.57367, "mean": 23.9802, "s0": 0.88936},
-    "FEMALE": {"age": 2.32888, "tc": 1.20904, "hdl": -0.70833, "sbp": 2.76157, "sbp_treated": 2.82263,
-               "smoker": 0.52873, "diabetes": 0.69154, "mean": 26.1931, "s0": 0.95012},
+SUGGEST_LOOK_BACK = 3      # look at the newest 3 results of a test
+SUGGEST_MIN_RESULTS = 2    # and suggest a check-up only when at least 2 of them are there, all off
+
+# What to ask a doctor about, by test category. A test can have its own, more specific line.
+CATEGORY_ADVICE = {
+    "Vitals": "Blood pressure or pulse check with your doctor",
+    "Blood Tests": "Blood test review with your doctor (blood count, sugar or inflammation)",
+    "Vitamins": "Vitamin review with your doctor: diet or a supplement may be needed",
+    "Minerals": "Mineral and electrolyte review with your doctor",
+    "Lipids": "Cholesterol review with your doctor (lipid profile)",
+    "Kidney": "Kidney check with your doctor (creatinine, eGFR, urine albumin)",
+    "Liver": "Liver check with your doctor (liver function tests)",
+    "Thyroid": "Thyroid check with your doctor (TSH and free T4)",
 }
-RISK_AGES = (30, 74)
-
-
-def heart_risk(age, gender, total_chol, hdl, systolic, bp_treated, smoker, diabetic):
-    """10-year cardiovascular risk in %, rounded to 0.1, or None if it cannot be worked out."""
-    c = FRAMINGHAM.get(gender)
-    if c is None or not RISK_AGES[0] <= age <= RISK_AGES[1] or not (total_chol and hdl and systolic):
-        return None
-    x = (c["age"] * math.log(age) + c["tc"] * math.log(float(total_chol)) + c["hdl"] * math.log(float(hdl))
-         + c["sbp_treated" if bp_treated else "sbp"] * math.log(float(systolic))
-         + (c["smoker"] if smoker else 0) + (c["diabetes"] if diabetic else 0))
-    risk = 1 - c["s0"] ** math.exp(x - c["mean"])
-    return round(risk * 100, 1)
-
-
-def risk_level(percent):
-    """Framingham categories: under 10% low, 10–19.9% intermediate, 20% or more high."""
-    if percent is None:
-        return None
-    return "low" if percent < 10 else ("intermediate" if percent < 20 else "high")
-
-# ---------------------------------------------------------------- check-ups
-
-# Check-ups the app knows. "tests" link a check to lab results; the others are
-# marked as done by hand. Intervals follow common adult guidance (USPSTF, ADA,
-# WHO, and India's national NCD screening programme) and are decided in checkup_plan().
-CHECKS = {
-    "bp": {"name": "Blood pressure check", "tests": [3, 4]},
-    "glucose": {"name": "Diabetes screening (fasting glucose or HbA1c)", "tests": [5, 6]},
-    "lipids": {"name": "Cholesterol (lipid profile)", "tests": [32, 33, 34, 35]},
-    "kidney": {"name": "Kidney check (creatinine, eGFR, urine albumin)", "tests": [36, 37, 39]},
-    "eyes": {"name": "Eye examination", "tests": []},
-    "dental": {"name": "Dental check-up", "tests": []},
-    "cervical": {"name": "Cervical cancer screening (Pap or HPV test)", "tests": []},
-    "breast": {"name": "Breast cancer screening (mammogram)", "tests": []},
-    "colorectal": {"name": "Bowel cancer screening (stool test or colonoscopy)", "tests": []},
-    "lung": {"name": "Lung cancer screening (low-dose CT)", "tests": []},
-    "bone": {"name": "Bone density scan", "tests": []},
-    "tetanus": {"name": "Tetanus–diphtheria booster", "tests": []},
-    "flu": {"name": "Flu vaccine", "tests": []},
+TEST_ADVICE = {
+    3: "Blood pressure check with your doctor", 4: "Blood pressure check with your doctor",
+    5: "Diabetes check with your doctor (HbA1c)", 6: "Diabetes check with your doctor (HbA1c)",
+    7: "Anaemia check with your doctor", 27: "Iron and anaemia check with your doctor",
+    31: "Iron and anaemia check with your doctor", 22: "Vitamin D review with your doctor",
+    20: "Vitamin B12 review with your doctor", 48: "Inflammation check with your doctor (CRP)",
 }
-GROUPED_TESTS = {tid for c in CHECKS.values() for tid in c["tests"]} | {38}
-SOON_DAYS = 60
 
 
-def _every(days):
-    if days is None:
-        return "once"
-    if days < 365:
-        months = round(days / 30.4)
-        return "every month" if months == 1 else f"every {months} months"
-    years = round(days / 365.25)
-    return "every year" if years == 1 else f"every {years} years"
+def off_optimal(r):
+    """True when a result is outside its reference range, or inside it but in a borderline band."""
+    return r["status"] in ("LOW", "HIGH") or r.get("band_level") == "BORDER"
 
 
-def checkup_plan(age, gender, today, last_tests, done, flags, smoking=None, bmi_value=None, test_names=None):
-    """What is due, and when.
-
-    last_tests: {test_id: (date, status)} for the newest result of each test; status is LOW,
-                NORMAL, HIGH or NO RANGE, or BORDER for a HIGH result in a borderline band.
-    done:       {check_key: (done_on, next_due or None)} for the newest "done" mark of each check.
-    flags:      condition groups from condition_flags().
-    Returns a list of dicts sorted overdue first:
-      key, name, why, every, last, due, state (overdue / missing / soon / ok), lab (bool), tests.
-    """
-    items = []
-
-    def add(key, why, days, name=None, tests=None):
-        c = CHECKS.get(key, {"tests": tests or []})
-        dates = [last_tests[t][0] for t in c["tests"] if t in last_tests]
-        mark = done.get(key)
-        if mark:
-            dates.append(mark[0])
-        last = max(dates) if dates else None
-        due = None
-        if mark and mark[1] and mark[0] == last:
-            due = mark[1]                       # the doctor's own date wins
-        elif last and days:
-            due = last + timedelta(days=days)
-        if last is None:
-            state = "missing"
-        elif due is None:
-            state = "ok"
-        elif due < today:
-            state = "overdue"
-        elif due <= today + timedelta(days=SOON_DAYS):
-            state = "soon"
-        else:
-            state = "ok"
-        items.append({"key": key, "name": name or c["name"], "why": why, "every": _every(days),
-                      "last": last, "due": due, "state": state, "lab": bool(c["tests"]), "tests": c["tests"]})
-
-    def status(*tids):
-        return [last_tests[t][1] for t in tids if t in last_tests]
-
-    female = gender == "FEMALE"
-    overweight = bmi_value is not None and bmi_value >= 23     # Asian BMI cut-off used by ADA and India
-    diabetes, hyper = "diabetes" in flags, "hypertension" in flags
-
-    # blood pressure
-    if hyper:
-        add("bp", "You have high blood pressure: check it at least every 3 months, more often at home.", 91)
-    elif "HIGH" in status(3, 4):
-        add("bp", "Your last reading was high. Repeat it within a month to see if it stays high.", 30)
-    elif "BORDER" in status(3, 4):
-        add("bp", "Your last reading was slightly raised (elevated): check again in about 6 months.", 182)
-    elif age >= 40 or overweight:
-        add("bp", "Recommended every year from age 40, or if you are overweight.", 365)
-    else:
-        add("bp", "Recommended every 3 years for adults under 40 with normal readings.", 1096)
-
-    # diabetes
-    if diabetes:
-        add("glucose", "You have diabetes: an HbA1c every 3 months shows how well it is controlled.", 91,
-            name="HbA1c for diabetes control")
-    elif "HIGH" in status(5, 6):
-        add("glucose", "Your last result was in the diabetes range. It needs a repeat test to confirm: see a doctor within a month.", 30)
-    elif "BORDER" in status(5, 6):
-        add("glucose", "Your last result was in the prediabetes range: repeat every year.", 365)
-    elif age >= 35 or overweight:
-        add("glucose", "Recommended every 3 years from age 35, or earlier if you are overweight.", 1096)
-
-    # cholesterol
-    if age >= 20:
-        if diabetes or hyper or "heart" in flags or {"HIGH", "LOW", "BORDER"} & set(status(32, 33, 34, 35)):
-            add("lipids", "Check every year because of your results or conditions.", 365)
-        else:
-            add("lipids", "Recommended every 5 years for adults with normal results.", 1826)
-
-    # kidneys
-    if {"HIGH", "LOW"} & set(status(36, 37, 38, 39)):
-        add("kidney", "Your last kidney result was outside its range: repeat in about 3 months.", 91)
-    elif diabetes or hyper or "kidney" in flags:
-        add("kidney", "Diabetes and high blood pressure can harm the kidneys: check every year.", 365)
-
-    # eyes, teeth
-    if diabetes:
-        add("eyes", "Diabetes can harm the eyes without symptoms: a dilated eye exam every year.", 365)
-    elif age >= 40:
-        add("eyes", "An eye check every 2 years from 40 catches glaucoma and vision changes.", 730)
-    add("dental", "A dental check-up every year.", 365)
-
-    # cancer screening
-    if female and 25 <= age <= 65:
-        add("cervical", "Women 25–65: every 3 years with a Pap test (every 5 with an HPV test; set the next date when you mark it done).", 1096)
-    if female and 40 <= age <= 74:
-        add("breast", "Women 40–74: a mammogram every 2 years.", 730)
-    if 45 <= age <= 75:
-        add("colorectal", "Adults 45–75: a stool test every year, or a colonoscopy every 10 years (set the next date when you mark it done).", 365)
-    if 50 <= age <= 80 and smoking in ("CURRENT", "FORMER"):
-        add("lung", "Adults 50–80 who smoked about a pack a day for 20 years, and smoke now or quit in the last 15 years: every year.", 365)
-    if female and age >= 65:
-        add("bone", "Women 65 and over: a bone density scan; your doctor decides on repeats.", None)
-
-    # vaccines
-    add("tetanus", "Every adult: a tetanus–diphtheria booster every 10 years.", 3653)
-    if age >= 65 or flags & {"diabetes", "heart", "lung", "kidney"}:
-        add("flu", "Recommended every year from 65, or with diabetes, heart, lung or kidney disease.", 365)
-
-    # repeat any other test whose newest result is outside its range
-    for tid, (d, st) in sorted(last_tests.items()):
-        if st in ("LOW", "HIGH") and tid not in GROUPED_TESTS:
-            name = (test_names or {}).get(tid, f"test {tid}")
-            add(f"retest-{tid}", f"Your last result was {st.lower()}. A repeat after about 3 months shows whether it has changed.",
-                91, name=f"Repeat {name}", tests=[tid])
-
-    order = {"overdue": 0, "missing": 1, "soon": 2, "ok": 3}
-    items.sort(key=lambda i: (order[i["state"]], i["due"] or today))
-    return items
+def suggested_checkups(rows):
+    """Check-ups worth booking because a test is CONSISTENTLY off: its newest results (up to
+    SUGGEST_LOOK_BACK, at least SUGGEST_MIN_RESULTS) are all outside the optimal range.
+    rows: a person's evaluated results, newest first. One result off is not enough: it may be a
+    one-off. Tests that lead to the same check-up (systolic and diastolic blood pressure, say) are
+    put together. Returns one dict per check-up, those outside the reference range first:
+      advice, level (out / border), tests: dicts of test_id, test_name, unit, category,
+      direction (high / low / mixed), count, since, latest, readings (newest first), level."""
+    by_test = {}
+    for r in rows:
+        by_test.setdefault(r["test_id"], []).append(r)
+    out = []
+    for tid, results in by_test.items():
+        recent = results[:SUGGEST_LOOK_BACK]
+        if len(recent) < SUGGEST_MIN_RESULTS or not all(off_optimal(r) for r in recent):
+            continue
+        statuses = {r["status"] for r in recent}
+        direction = "high" if statuses <= {"HIGH", "NORMAL"} and "HIGH" in statuses else (
+            "low" if statuses <= {"LOW", "NORMAL"} and "LOW" in statuses else
+            "high" if all(r.get("band_level") == "BORDER" for r in recent) else "mixed")
+        out.append({
+            "test_id": tid, "test_name": recent[0]["test_name"], "unit": recent[0]["unit"],
+            "category": recent[0]["category_name"], "direction": direction, "count": len(recent),
+            "since": recent[-1]["test_date"], "latest": recent[0],
+            "readings": [r["val"] for r in recent],
+            "advice": TEST_ADVICE.get(tid) or CATEGORY_ADVICE.get(recent[0]["category_name"], "A check-up with your doctor"),
+            "level": "out" if any(r["status"] in ("LOW", "HIGH") and r.get("band_level") != "BORDER" for r in recent) else "border",
+        })
+    groups = {}
+    for t in sorted(out, key=lambda x: (x["level"] != "out", -x["count"], x["test_name"])):
+        g = groups.setdefault(t["advice"], {"advice": t["advice"], "level": "border", "tests": []})
+        g["tests"].append(t)
+        if t["level"] == "out":
+            g["level"] = "out"
+    return sorted(groups.values(), key=lambda g: (g["level"] != "out", g["tests"][0]["test_name"]))

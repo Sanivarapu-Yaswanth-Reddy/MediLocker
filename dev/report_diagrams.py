@@ -85,11 +85,11 @@ W, H = 520, 640
 pg = doc.new_page(width=W, height=H)
 cx = W / 2
 start = oval(pg, (cx - 55, 15, cx + 55, 45), "START")
-openapp = box(pg, (cx - 95, 70, cx + 95, 102), "Open MediLocker in a browser or phone")
+openapp = box(pg, (cx - 118, 70, cx + 118, 102), "Open Health Portfolio in a browser or phone")
 d1 = diamond(pg, (cx - 85, 125, cx + 85, 185), "Has an\naccount?")
 reg = box(pg, (W - 150, 135, W - 15, 175), "Register (18+)\nget recovery code", size=9)
 login = box(pg, (cx - 110, 210, cx + 110, 245), "Log in (password + optional 2-step code)")
-today = box(pg, (cx - 130, 270, cx + 130, 305), "TODAY dashboard: ring, alerts, due check-ups", bold=True, fill=BLUE_BG, stroke=BLUE)
+today = box(pg, (cx - 130, 270, cx + 130, 305), "TODAY: results ring, what needs a look, coming up", bold=True, fill=BLUE_BG, stroke=BLUE)
 arrow(pg, (cx, 45), (cx, 70))
 arrow(pg, (cx, 102), (cx, 125))
 arrow(pg, (cx, 185), (cx, 210), "Yes", label_offset=(5, 2))
@@ -97,8 +97,8 @@ arrow(pg, (cx + 85, 155), (W - 150, 155), "No", label_offset=(-8, -4))
 polyarrow(pg, [(W - 82, 175), (W - 82, 227), (cx + 110, 227)])
 arrow(pg, (cx, 245), (cx, 270))
 
-opts = ["Add lab report\n/ one result", "Read report\n(PDF / FHIR)", "Lifestyle\nlog", "My record\n& documents",
-        "MediLocker\n& sharing"]
+opts = ["Add results\n(form / PDF)", "Lifestyle\nlog", "My record\n& documents", "Check-ups\n(doctor visits)",
+        "Family &\nshare"]
 bw, gap = 84, 8
 x0 = (W - (5 * bw + 4 * gap)) / 2
 pg.draw_line((x0 + bw / 2, 325), (x0 + 4 * (bw + gap) + bw / 2, 325), color=INK, width=1.1)
@@ -145,14 +145,14 @@ def store(y, text, x0=395, x1=545):
 
 
 patient = entity((15, 30, 100, 340), "PATIENT")
-hosp = entity((15, 380, 120, 425), "HOSPITAL\nSTAFF")
-doctor = entity((395, 380, 545, 425), "DOCTOR /\nCARER")
+hosp = entity((15, 380, 120, 425), "LINKED\nFAMILY")
+doctor = entity((395, 380, 545, 425), "DOCTOR")
 ys = [30, 95, 160, 225, 290]
 names = ["1.0  Manage account\n(register, log in, 2-step)", "2.0  Record health data\n(results, PDFs, lifestyle)",
-         "3.0  Check ranges\n& raise alerts", "4.0  Consent & access\n(approve, scope, log)",
-         "5.0  Share with a doctor\n(link + optional PIN)"]
-stores = ["D1 Users", "D2 Health records", "D3 Ranges & alerts", "D4 Access requests & log", "D5 Share links"]
-flows = [("login details", 1), ("lab values, PDFs", 1), ("alerts, advice", -1), ("approve / refuse", 1), ("create link", 1)]
+         "3.0  Check ranges, alerts\n& suggest check-ups", "4.0  Link family\n(request, accept)",
+         "5.0  Doctor's report\n(link + optional PIN)"]
+stores = ["D1 Users", "D2 Health records", "D3 Ranges & alerts", "D4 Family links", "D5 Share links"]
+flows = [("login details", 1), ("lab values, PDFs", 1), ("alerts, advice", -1), ("send request", 1), ("create link", 1)]
 procs = []
 for y, n, st, (lab, d) in zip(ys, names, stores, flows):
     p = process((175, y, 345, y + 40), n)
@@ -164,12 +164,12 @@ for y, n, st, (lab, d) in zip(ys, names, stores, flows):
     arrow(pg, a, b)
     pg.insert_text((106, y + 15), lab, fontname=FONT, fontsize=7.5, color=(0.3, 0.3, 0.35))
 p4 = procs[3]
-polyarrow(pg, [(120, 395), (150, 395), (150, 252), (175, 252)])
-pg.insert_text((124, 390), "request", fontname=FONT, fontsize=7.5, color=(0.3, 0.3, 0.35))
-polyarrow(pg, [(175, 238), (140, 238), (140, 410), (120, 410)])
-pg.insert_text((124, 421), "approved view", fontname=FONT, fontsize=7.5, color=(0.3, 0.3, 0.35))
+polyarrow(pg, [(120, 395), (166, 395), (166, 256), (175, 256)])
+pg.insert_text((124, 390), "accept", fontname=FONT, fontsize=7.5, color=(0.3, 0.3, 0.35))
+polyarrow(pg, [(175, 234), (158, 234), (158, 410), (120, 410)])
+pg.insert_text((124, 421), "read-only view", fontname=FONT, fontsize=7.5, color=(0.3, 0.3, 0.35))
 polyarrow(pg, [(260, 330), (260, 402), (395, 402)])
-pg.insert_text((268, 396), "read-only view (no private items)", fontname=FONT, fontsize=7.5, color=(0.3, 0.3, 0.35))
+pg.insert_text((268, 396), "structured report, read-only", fontname=FONT, fontsize=7.5, color=(0.3, 0.3, 0.35))
 save(doc, "dfd.png")
 
 # ---------------------------------------------------------------- ER diagram
@@ -195,14 +195,14 @@ def table(x, y, name, cols, w=150):
     return r
 
 
-users = table(215, 15, "USERS", ["*user_id", "username", "password_hash", "name", "date_of_birth", "gender", "locker_id"])
+users = table(215, 15, "USERS", ["*user_id", "username", "password_hash", "name", "date_of_birth", "gender", "#managed_by"])
 records = table(15, 170, "HEALTH_RECORDS", ["*record_id", "#user_id", "#test_id", "value", "test_date"])
 tests = table(15, 330, "TEST_TYPES", ["*test_id", "#category_id", "test_name", "unit"])
 ranges = table(215, 330, "REFERENCE_RANGES", ["*range_id", "#test_id", "minimum_value", "maximum_value", "applicable_gender"])
 alerts = table(215, 175, "HEALTH_ALERTS", ["*alert_id", "#user_id", "#record_id", "status", "is_resolved"])
-hosp = table(415, 15, "HOSPITALS", ["*hospital_id", "hospital_code", "name", "city"], w=150)
-req = table(415, 155, "ACCESS_REQUESTS", ["*request_id", "#patient_id", "#hospital_id", "#staff_id", "scopes, hours", "status"], w=150)
-log = table(415, 330, "ACCESS_LOG", ["*log_id", "#request_id", "#staff_id", "section", "at"], w=150)
+hosp = table(415, 15, "DOCTOR_VISITS", ["*visit_id", "#user_id", "visit_date", "doctor", "next_visit"], w=150)
+req = table(415, 155, "FAMILY_LINKS", ["*link_id", "#from_user", "#to_user", "from_relation", "to_relation", "status"], w=150)
+log = table(415, 330, "SHARE_LINKS", ["*link_id", "#user_id", "token_hash", "pin_hash", "expires_at"], w=150)
 
 
 def rel(a, b, la, lb, mid=None):
@@ -225,27 +225,27 @@ rel((215, 380), (165, 380), "N", "1")                                 # ranges -
 rel((290, 128), (290, 175), "1", "N")                                 # users - alerts
 rel((165, 220), (215, 220), "1", "1")                                 # records - alerts
 rel((365, 90), (415, 200), "1", "N", [(390, 90), (390, 200)])         # users - requests
-rel((490, 98), (490, 155), "1", "N")                                  # hospitals - requests
-rel((490, 255), (490, 330), "1", "N")                                 # requests - log
+rel((365, 50), (415, 50), "1", "N")                                   # users - visits
+rel((365, 110), (415, 380), "1", "N", [(380, 110), (380, 380)])       # users - share links
 pg.insert_text((15, 455), "PK = primary key    FK = foreign key    1 / N = one-to-many relationship   "
-               "(8 of the 32 tables shown)", fontname=FONT, fontsize=8, color=(0.35, 0.35, 0.4))
+               "(8 of the 21 tables shown)", fontname=FONT, fontsize=8, color=(0.35, 0.35, 0.4))
 save(doc, "er.png")
 print("done")
 
-# ---------------------------------------------------------------- hub: MediLocker as one centralised unit
+# ---------------------------------------------------------------- hub: Health Portfolio as one centralised unit
 doc = pymupdf.open()
 W, H = 560, 450
 pg = doc.new_page(width=W, height=H)
 cx, cy = W / 2, H / 2
 spokes = [
-    ("THE PERSON", "results, lifestyle,\nmedicines, check-ups", BLUE_BG, BLUE),
-    ("FAMILY & GUARDIANS", "children's lockers,\nanswer for elders", BLUE_BG, BLUE),
-    ("DOCTORS", "share link or approved\naccess; signed visit notes", TEAL_BG, TEAL),
-    ("HOSPITAL DESK", "find by MediLocker number,\nrequest access in seconds", TEAL_BG, TEAL),
-    ("EMERGENCY", "blood group, allergies,\nmedicines (break-glass)", AMBER_BG, AMBER),
+    ("THE PERSON", "results, lifestyle,\nmedicines, allergies", BLUE_BG, BLUE),
+    ("LINKED FAMILY", "see each other's record\nafter both agree", BLUE_BG, BLUE),
+    ("CHILDREN", "profiles kept by a parent,\nhanded over at 18", BLUE_BG, BLUE),
+    ("DOCTORS", "one report link: expires,\noptional PIN, every view logged", TEAL_BG, TEAL),
+    ("CHECK-UPS", "doctor visits and\nsuggested check-ups", AMBER_BG, AMBER),
     ("LABS", "PDF reports read\nautomatically", GREY_BG, (0.5, 0.5, 0.55)),
     ("DOCUMENTS", "prescriptions, discharge\nsummaries, scans", GREY_BG, (0.5, 0.5, 0.55)),
-    ("NATIONAL SYSTEMS", "FHIR export, LOINC codes,\nABHA number (ABDM)", GREY_BG, (0.5, 0.5, 0.55)),
+    ("STANDARDS", "FHIR export,\nLOINC and ICD-10 codes", GREY_BG, (0.5, 0.5, 0.55)),
 ]
 R = 190
 bw, bh = 148, 50
@@ -262,7 +262,7 @@ for i, (title, sub, fill, stroke) in enumerate(spokes):
     centre_text(pg, pymupdf.Rect(rect.x0, rect.y0 + 16, rect.x1, rect.y1 - 2), sub, 7.5)
 pg.draw_circle((cx, cy), 62, color=TEAL, fill=TEAL, width=1)
 pg.draw_circle((cx, cy), 68, color=TEAL, width=1.2)
-centre_text(pg, pymupdf.Rect(cx - 60, cy - 30, cx + 60, cy + 30), "MEDILOCKER\none record,\nthe patient's consent", 9.5, True, (1, 1, 1))
+centre_text(pg, pymupdf.Rect(cx - 60, cy - 30, cx + 60, cy + 30), "HEALTH\nPORTFOLIO\none record,\nyour control", 9.5, True, (1, 1, 1))
 save(doc, "hub.png")
 print("hub done")
 
@@ -279,11 +279,11 @@ quads = [
      ["Is this number bad for my age?", "Who else will see my medical data?",
       "What if my parent falls ill while I'm away?"]),
     ((15, cy + 5, cx - 5, H - 15), "DOES", GREY_BG, (0.42, 0.42, 0.47),
-     ["Keeps reports in folders and phone photos.", "Repeats the same history at every hospital.",
+     ["Keeps reports in folders and phone photos.", "Repeats the same history to every doctor.",
       "Searches the internet to understand results."]),
     ((cx + 5, cy + 5, W - 15, H - 15), "FEELS", AMBER_BG, AMBER,
      ["Before: worried, confused, tired of repeat", "tests and paperwork.",
-      "After: in control: one record, shared only", "with consent."]),
+      "After: in control: one record, shared with", "family and doctors only by choice."]),
 ]
 for rect, title, fill, stroke, lines in quads:
     r = pymupdf.Rect(rect)
@@ -332,7 +332,7 @@ centre_text(pg, eng, "5. Rules engine: compare with the range for the\nperson's 
 outs = [("LOW / NORMAL / HIGH\n+ borderline band", BLUE_BG, BLUE),
         ("Alerts open\nor close", AMBER_BG, AMBER),
         ("Food and lifestyle\nguidance", TEAL_BG, TEAL),
-        ("Check-up plan and\nheart risk score", TEAL_BG, TEAL),
+        ("Suggested check-ups\n(results that stay off)", TEAL_BG, TEAL),
         ("Trend chart with\nmedicine changes", GREY_BG, (0.5, 0.5, 0.55))]
 ow = 100
 ox = (W - (5 * ow + 4 * 8)) / 2
@@ -342,7 +342,7 @@ for i, (t, fill, stroke) in enumerate(outs):
     xx = ox + i * (ow + 8)
     arrow(pg, (xx + ow / 2, 168), (xx + ow / 2, 188))
     box(pg, (xx, 188, xx + ow, 232), t, fill=fill, stroke=stroke, size=8.3)
-pg.insert_text((15, 268), "Every rule is written in Python (logic.py, report_reader.py) and covered by unit tests, "
+pg.insert_text((15, 268), "The rules are written in Python (logic.py, report_reader.py) and have unit tests, "
                "so the app can always explain why it shows a result.", fontname=FONT, fontsize=8, color=(0.35, 0.35, 0.4))
 save(doc, "smart.png")
 print("extra done")

@@ -22,7 +22,7 @@ DIGITS = 6
 WINDOW = 1           # also accept the code just before and just after (clocks drift a little)
 BACKUP_COUNT = 10
 BACKUP_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no 0/O or 1/I/L to mix up
-ISSUER = "MediLocker"
+ISSUER = "Health Portfolio"
 
 
 def new_secret():

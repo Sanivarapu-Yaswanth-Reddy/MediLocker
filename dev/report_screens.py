@@ -25,7 +25,7 @@ PAGES = [  # (file name, path, full page?)
     ("06_lifestyle", "/lifestyle", False),
     ("07_record", "/record", False),
     ("08_checkups", "/checkups", False),
-    ("09_locker", "/locker", False),
+    ("09_family", "/family", False),
     ("10_share", "/share", False),
     ("11_more", "/more", False),
 ]
@@ -50,6 +50,23 @@ with sync_playwright() as p:
             page.wait_for_timeout(500)
         page.screenshot(path=os.path.join(OUT, name + ".png"), full_page=full)
         print(name, page.url)
+    # a linked family member's record (version 6.1)
+    page.goto(BASE + "/family")
+    page.click("text=View record")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(900)
+    page.screenshot(path=os.path.join(OUT, "09b_family_view.png"))
+    print("09b_family_view", page.url)
+    # suggested check-ups (Ravi's results have stayed off)
+    ravi = browser.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=1.5, color_scheme="light").new_page()
+    ravi.goto(BASE + "/login")
+    ravi.fill("input[name=username]", "demo_ravi")
+    ravi.fill("input[name=password]", DEMO_PASSWORD)
+    ravi.click("button[type=submit]")
+    ravi.wait_for_load_state("networkidle")
+    ravi.goto(BASE + "/checkups#suggested")
+    ravi.wait_for_timeout(900)
+    ravi.screenshot(path=os.path.join(OUT, "08b_suggested.png"))
     # phone view of Today
     phone = browser.new_page(viewport={"width": 390, "height": 800}, device_scale_factor=2, color_scheme="light")
     phone.context.add_cookies(page.context.cookies())

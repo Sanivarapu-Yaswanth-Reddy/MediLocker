@@ -1,4 +1,4 @@
-/* MediLocker service worker (served at /sw.js).
+/* Health Portfolio service worker (served at /sw.js).
 
    It lets the app be installed and shows a friendly page when there is no connection.
    Privacy rule: only the app's own files (CSS, JavaScript, icons) and the offline page are
@@ -6,7 +6,7 @@
    never cached, the same as the "Cache-Control: no-store" header the server sends. */
 "use strict";
 
-var CACHE = "health-portfolio-v2";   // v2: design 6.0
+var CACHE = "health-portfolio-v3";   // v3: static files are versioned, so they are served from the cache
 var PRECACHE = ["/offline", "/static/css/style.css", "/static/js/app.js", "/static/favicon.svg", "/static/icons.svg",
                 "/static/icons/icon-192.png"];
 
@@ -28,14 +28,16 @@ self.addEventListener("fetch", function (event) {
   if (url.origin !== self.location.origin) return;
 
   if (url.pathname.indexOf("/static/") === 0) {
-    // the app's own files: fresh from the network, the stored copy only when offline
-    event.respondWith(fetch(req).then(function (res) {
-      if (res.ok) {
-        var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put(req, copy); });
-      }
-      return res;
-    }).catch(function () { return caches.match(req); }));
+    // the app's own files carry their version (?v=...): the stored copy first, the network only for a new one
+    event.respondWith(caches.match(req).then(function (hit) {
+      return hit || fetch(req).then(function (res) {
+        if (res.ok) {
+          var copy = res.clone();
+          caches.open(CACHE).then(function (c) { c.put(req, copy); });
+        }
+        return res;
+      }).catch(function () { return caches.match(req, {ignoreSearch: true}); });
+    }));
     return;
   }
   if (req.mode === "navigate") {

@@ -78,13 +78,13 @@
 
 <section class="panel" id="family">
   <h2>Family</h2>
-  <p>Keep your children's health records and MediLocker numbers in your account, and hand them over at 18.</p>
+  <p>Keep your children's health records in your account, and hand them over at 18.</p>
   <a class="btn" href="{{ url_for('fam.family') }}">Family profiles</a>
 </section>
 
 <section class="panel" id="rights">
   <h2>Your data rights</h2>
-  <p>See what you agreed to, switch MediLocker off, download everything, choose a nominee, or file a grievance.</p>
+  <p>See what you agreed to, download everything, or file a grievance.</p>
   <a class="btn" href="{{ url_for('rights_page') }}">Your data rights</a>
 </section>
 
@@ -150,7 +150,7 @@
   <h2>Your data</h2>
   <div class="row">
     <a class="btn ghost" href="{{ url_for('export_everything') }}" download>Download everything (JSON)</a>
-    <a class="btn ghost" href="{{ url_for('ml.export_fhir') }}" download>Download health record (FHIR)</a>
+    <a class="btn ghost" href="{{ url_for('export_fhir') }}" download>Download health record (FHIR)</a>
   </div>
 </section>
 

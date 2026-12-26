@@ -4,7 +4,7 @@ These scripts test the app and rebuild the shared files. They are not part of th
 Run them from the project folder (one level up). Each script's first lines explain how to use it.
 The full list and commands are in `../PROGRESS_LOG.md` under "How to run and check".
 
-- `e2e.py`: 109 scenario checks. Uses SQLite by default, so MySQL is not needed.
+- `e2e.py`: 405 scenario checks. Uses SQLite by default, so MySQL is not needed.
 - `build_guide.py`: rebuilds `Health_Portfolio_Project.md`.
 - `make_share_zip.py`: rebuilds `Health_Portfolio_App.zip`.
 - `run_sql.py`, `drop_test.sql`: run SQL on your MySQL, for example to set up the throwaway `healthcare_test` database.

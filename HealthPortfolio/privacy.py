@@ -15,15 +15,11 @@ from datetime import timedelta
 # everyone then sees the new notice once, and their agreement is recorded again.
 NOTICE_VERSION = 2
 NOTICE_DATE = "7 December 2026"
-NOTICE_CHANGES = ("Version 2 adds: children's profiles kept by a parent and handed over at 18, records you can mark "
-                  "private, documents you upload (stored encrypted), and read-only links you can share with a doctor or carer.")
-
-# The hospital terms an admin accepts for their hospital before staff can use MediLocker.
-TERMS_VERSION = 1
+NOTICE_CHANGES = ("Version 2 adds: children's profiles kept by a parent and handed over at 18, documents you upload "
+                  "(stored encrypted), and read-only links you can share with a doctor or carer.")
 
 PURPOSES = {
     "ACCOUNT": "Keeping your health record and showing you your results",
-    "MEDILOCKER": "Letting hospitals you approve open your record (MediLocker)",
     "REMINDERS": "Emailing you check-up reminders",
 }
 
@@ -37,7 +33,6 @@ GRIEVANCE_CATEGORIES = {
     "CORRECTION": "Something about me is wrong",
     "ERASURE": "Delete my data",
     "CONSENT": "Consent or withdrawing consent",
-    "MEDILOCKER": "A hospital's access to my record",
     "SECURITY": "I think my account or data was misused",
     "OTHER": "Something else",
 }
@@ -90,7 +85,7 @@ def latest_consents(rows):
 
 def grievance_email(ref, category, name, text, due):
     return (f"Grievance {ref}: {GRIEVANCE_CATEGORIES.get(category, category)}",
-            "\n".join([f"A grievance was filed in MediLocker by {name}.", "",
+            "\n".join([f"A grievance was filed in Health Portfolio by {name}.", "",
                        f"Reference: {ref}", f"About: {GRIEVANCE_CATEGORIES.get(category, category)}",
                        f"Reply by: {due:%d %b %Y} (at the latest)", "", text, "",
                        "Answer it with:  python grievances.py reply " + ref + ' "your answer"', ""]))

@@ -4,7 +4,7 @@
     python encrypt_data.py --check       count the values that are still plain text (changes nothing)
     python encrypt_data.py               encrypt them
 
-Run the plain command once after sql/07_upgrade_safe_hosting.sql. It is safe to run again:
+Run the plain command once on a database that still has plain text. It is safe to run again:
 values that are already encrypted with the current key are left alone.
 
 Changing keys: add the new key to DATA_KEYS (for example "k2"), set DATA_KEY_ID = "k2", run

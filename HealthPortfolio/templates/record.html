@@ -8,27 +8,23 @@
 <div class="page-head">
   <div>
     <h1>My health record</h1>
-    <p class="muted">Conditions, allergies, medicines and supplements. They shape your check-up plan and heart risk, and hospitals see them when you approve a MediLocker request.</p>
-  </div>
-  <div class="actions">
-    <a class="btn ghost" href="{{ url_for('docs.documents') }}">Documents</a>
-    <a class="btn ghost" href="{{ url_for('phone.medicine_chart') }}">Medicine chart</a>
+    <p class="muted">Conditions, allergies, medicines and supplements. They go into the doctor's report when you share it.</p>
   </div>
 </div>
 
 <section class="stats compact">
-  <a class="stat link" href="#allergies"><span class="stat-label">Allergies</span>
+  <div class="stat"><span class="stat-label">Allergies</span>
     <span class="stat-value">{{ allergies|length }}</span>
-    <span class="stat-sub">{{ allergies|selectattr('severity', 'equalto', 'SEVERE')|list|length }} severe</span></a>
-  <a class="stat link" href="#conditions"><span class="stat-label">Active conditions</span>
+    <span class="stat-sub">{{ allergies|selectattr('severity', 'equalto', 'SEVERE')|list|length }} severe</span></div>
+  <div class="stat"><span class="stat-label">Active conditions</span>
     <span class="stat-value">{{ conditions|selectattr('is_active')|list|length }}</span>
-    <span class="stat-sub">{{ conditions|rejectattr('is_active')|list|length }} resolved</span></a>
-  <a class="stat link" href="#medicines"><span class="stat-label">Taking now</span>
+    <span class="stat-sub">{{ conditions|rejectattr('is_active')|list|length }} resolved</span></div>
+  <div class="stat"><span class="stat-label">Taking now</span>
     <span class="stat-value">{{ meds|selectattr('current')|list|length }}</span>
-    <span class="stat-sub">medicines and supplements</span></a>
-  <a class="stat link" href="{{ url_for('profile') }}#details"><span class="stat-label">Blood group</span>
+    <span class="stat-sub">medicines and supplements</span></div>
+  <div class="stat"><span class="stat-label">Blood group</span>
     <span class="stat-value">{{ user.blood_group or '—' }}</span>
-    <span class="stat-sub">{{ 'Set in profile' if user.blood_group else 'Add it in your profile' }}</span></a>
+    <span class="stat-sub">{{ 'Set in profile' if user.blood_group else 'Add it in your profile' }}</span></div>
 </section>
 
 <section class="panel" id="allergies">
@@ -71,16 +67,12 @@
   <ul class="record-list">
     {% for c in conditions %}
     <li class="{{ '' if c.is_active else 'done' }}">
-      <div><b>{{ c.name }}</b>{% if c.is_sensitive %} <span class="private-tag" title="Hospitals see it only when you allow">Private</span>{% endif %}{% if c.icd10_code %} <span class="code-tag" title="ICD-10 code">{{ c.icd10_code }}</span>{% endif %}{% if not c.is_active %} <span class="sev-tag MILD">Resolved</span>{% endif %}
+      <div><b>{{ c.name }}</b>{% if c.icd10_code %} <span class="code-tag" title="ICD-10 code">{{ c.icd10_code }}</span>{% endif %}{% if not c.is_active %} <span class="sev-tag MILD">Resolved</span>{% endif %}
         <span class="muted">{% if c.diagnosed_on %} · since {{ c.diagnosed_on|nice_date }}{% endif %}{% if c.notes %} · {{ c.notes }}{% endif %}</span></div>
       <div class="row">
         <form method="post" class="inline">
           {{ ui.csrf() }}<input type="hidden" name="action" value="toggle_condition"><input type="hidden" name="id" value="{{ c.condition_id }}">
           <button type="submit" class="btn small ghost">{{ 'Mark resolved' if c.is_active else 'Mark active again' }}</button>
-        </form>
-        <form method="post" class="inline">
-          {{ ui.csrf() }}<input type="hidden" name="action" value="private_condition"><input type="hidden" name="id" value="{{ c.condition_id }}">
-          <button type="submit" class="btn small ghost">{{ 'Make it not private' if c.is_sensitive else 'Make it private' }}</button>
         </form>
         <form method="post" class="inline" data-confirm="Delete {{ c.name }} from your conditions?">
           {{ ui.csrf() }}<input type="hidden" name="action" value="delete_condition"><input type="hidden" name="id" value="{{ c.condition_id }}">
@@ -99,7 +91,7 @@
     <div class="field span2"><label for="c-name">Condition</label>
       <input id="c-name" type="text" name="name" maxlength="100" required value="{{ val('add_condition', 'name') }}" placeholder="e.g. Type 2 diabetes" list="condition-ideas">
       <datalist id="condition-ideas">{% for code, label in icd10 %}<option value="{{ label }}">{% endfor %}</datalist>
-      <small class="hint">Diabetes, high blood pressure, kidney, heart and lung conditions change your check-up plan.</small></div>
+      <small class="hint">Pick from the list, or type your own.</small></div>
     <div class="field"><label for="c-date">Diagnosed <span class="optional">optional</span></label>
       <input id="c-date" type="date" name="diagnosed_on" max="{{ today }}" min="{{ user.date_of_birth }}" value="{{ val('add_condition', 'diagnosed_on') }}"></div>
     <div class="field"><label for="c-notes">Notes <span class="optional">optional</span></label>
@@ -109,9 +101,7 @@
         <option value="">Fill in from the name (if it is in the list)</option>
         {% for code, label in icd10 %}<option value="{{ code }}" {% if val('add_condition', 'icd10_code') == code %}selected{% endif %}>{{ code }} · {{ label }}</option>{% endfor %}
       </select>
-      <small class="hint">The code doctors and hospital systems use (WHO ICD-10).</small></div>
-    <div class="field full"><label class="check"><input type="checkbox" name="private" value="1"> Private: hospitals see it only when I allow it for a visit</label>
-      <small class="hint">For example mental health, HIV or reproductive health. Emergency access never shows private records.</small></div>
+      <small class="hint">The code doctors use (WHO ICD-10).</small></div>
     <div class="field full"><button type="submit" class="btn primary">Add condition</button></div>
   </form>
 </section>
@@ -125,8 +115,8 @@
       <tbody>
       {% for m in meds %}
       <tr class="{{ '' if m.current else 'past' }}">
-        <td><b>{{ m.name }}</b>{% if m.kind == 'SUPPLEMENT' %} <small class="muted">supplement</small>{% endif %}{% if m.is_sensitive %} <span class="private-tag">Private</span>{% endif %}
-          {% if m.dose_times %}<br><small class="muted">{{ m.dose_times.split(',')|map('capitalize')|join(', ') }}</small>{% endif %}</td>
+        <td><b>{{ m.name }}</b>{% if m.kind == 'SUPPLEMENT' %} <small class="muted">supplement</small>{% endif %}
+</td>
         <td>{{ m.dose or '' }}{% if m.dose and m.how_often %}, {% endif %}{{ m.how_often or '' }}</td>
         <td>{{ m.reason or '' }}</td>
         <td class="nowrap">{{ m.start_date|nice_date if m.start_date else '—' }}</td>
@@ -138,10 +128,6 @@
             <button type="submit" class="btn small ghost">Stopped today</button>
           </form>
           {% endif %}
-          <form method="post" class="inline">
-            {{ ui.csrf() }}<input type="hidden" name="action" value="private_medicine"><input type="hidden" name="id" value="{{ m.medication_id }}">
-            <button type="submit" class="btn small ghost">{{ 'Not private' if m.is_sensitive else 'Private' }}</button>
-          </form>
           <form method="post" class="inline" data-confirm="Delete {{ m.name }} completely? To keep it in your history, use 'Stopped today' instead.">
             {{ ui.csrf() }}<input type="hidden" name="action" value="delete_medicine"><input type="hidden" name="id" value="{{ m.medication_id }}">
             <button type="submit" class="btn small danger-ghost" aria-label="Delete {{ m.name }}">Delete</button>
@@ -172,18 +158,11 @@
       <input id="m-often" type="text" name="how_often" maxlength="60" value="{{ val('add_medicine', 'how_often') }}" placeholder="e.g. twice a day after food"></div>
     <div class="field"><label for="m-reason">For <span class="optional">optional</span></label>
       <input id="m-reason" type="text" name="reason" maxlength="100" value="{{ val('add_medicine', 'reason') }}" placeholder="e.g. blood pressure" list="reason-ideas">
-      <datalist id="reason-ideas"><option value="Blood pressure"><option value="Diabetes"><option value="Cholesterol"><option value="Thyroid"><option value="Pain"><option value="Vitamin D deficiency"><option value="Anaemia"></datalist>
-      <small class="hint">"Blood pressure" here counts as treated blood pressure in your heart risk.</small></div>
+      <datalist id="reason-ideas"><option value="Blood pressure"><option value="Diabetes"><option value="Cholesterol"><option value="Thyroid"><option value="Pain"><option value="Vitamin D deficiency"><option value="Anaemia"></datalist></div>
     <div class="field"><label for="m-start">Started <span class="optional">optional</span></label>
       <input id="m-start" type="date" name="start_date" max="{{ today }}" min="{{ user.date_of_birth }}" value="{{ val('add_medicine', 'start_date') }}"></div>
     <div class="field"><label for="m-end">Until <span class="optional">empty if ongoing</span></label>
       <input id="m-end" type="date" name="end_date" min="{{ user.date_of_birth }}" value="{{ val('add_medicine', 'end_date') }}"></div>
-    <fieldset class="field full dose-times"><legend>When you take it <span class="optional">optional, for your medicine chart</span></legend>
-      {% for k, label in dose_slots.items() %}<label class="check"><input type="checkbox" name="dose_times" value="{{ k }}"> {{ label }}</label>{% endfor %}
-    </fieldset>
-    <div class="field full">
-      <label class="check"><input type="checkbox" name="private" value="1"> Private: hospitals see it only when I allow it</label>
-    </div>
     <div class="field full"><button type="submit" class="btn primary">Add</button></div>
   </form>
 </section>

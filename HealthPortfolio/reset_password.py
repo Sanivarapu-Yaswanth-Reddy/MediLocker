@@ -10,9 +10,7 @@ logs the user out everywhere, and prints a NEW recovery code to give to them.
 
 Version 4.1, for someone who lost the phone with their authenticator app AND their backup codes:
 
-    python reset_password.py USERNAME --reset-2fa              turn off a patient's two-step sign-in
-    python reset_password.py --staff HOSPITALCODE USERNAME     hospital staff: temporary password, and
-                                                               two-step sign-in is set up again at login
+    python reset_password.py USERNAME --reset-2fa              turn off a user's two-step sign-in
 
 Check that it is really them first (in person, with an ID), because this removes a protection.
 """
@@ -45,27 +43,9 @@ def reset_two_step(username):
     return 0 if n else 1
 
 
-def reset_staff(code, username):
-    from locker_logic import clean_code, new_temp_password
-    pw = new_temp_password()
-    with app.app_context():
-        n = execute("""UPDATE staff SET password_hash = %s, must_change_password = TRUE, failed_logins = 0, locked_until = NULL,
-                              totp_secret = NULL, totp_pending = NULL, totp_last_step = NULL, backup_hashes = NULL
-                       WHERE username = %s AND hospital_id = (SELECT hospital_id FROM hospitals WHERE hospital_code = %s)""",
-                    (generate_password_hash(pw), username, clean_code(code)))
-        commit()
-    if not n:
-        print(f"No staff member {username!r} at hospital {code!r}.")
-        return 1
-    print(f"Done. Temporary password for {username}: {pw}   (they choose their own and set up two-step sign-in at login)")
-    return 0
-
-
 def main(argv):
     if len(argv) == 3 and argv[2] == "--reset-2fa":
         return reset_two_step(argv[1].strip())
-    if len(argv) == 4 and argv[1] == "--staff":
-        return reset_staff(argv[2], argv[3].strip())
     if len(argv) != 2:
         print(__doc__)
         return 2

@@ -16,6 +16,16 @@ try {
     }
     $doc.Repaginate()
     foreach ($toc in $doc.TablesOfContents) { $toc.UpdatePageNumbers() }
+    # the folder tree of the source code: page numbers, each page once per entry
+    $refs = @($doc.Fields | Where-Object { $_.Code.Text -match "PAGEREF c_" })
+    foreach ($f in $refs) { [void]$f.Update() }
+    for ($k = $refs.Count - 1; $k -gt 0; $k--) {
+        $a = [regex]::Match($refs[$k].Code.Text, "c_(\d+)_(\d+)")
+        $b = [regex]::Match($refs[$k - 1].Code.Text, "c_(\d+)_(\d+)")
+        if ($a.Success -and $a.Groups[1].Value -eq $b.Groups[1].Value -and $refs[$k].Result.Text -eq $refs[$k - 1].Result.Text) {
+            [void]$doc.Range($refs[$k].Code.Start - 3, $refs[$k].Result.End + 1).Delete()     # the ", " and the repeated number
+        }
+    }
     $doc.Save()
     $doc.ExportAsFixedFormat($pdf, 17)   # 17 = PDF
     $doc.Close()

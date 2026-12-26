@@ -9,14 +9,14 @@
     {{ caller() if caller is defined }}{{ icon('chevron', 'chev') }}</a></li>
 {%- endmacro %}
 <div class="page-head">
-  <div><h1>More</h1><p class="muted">Everything else in MediLocker.</p></div>
+  <div><h1>More</h1><p class="muted">Everything else in Health Portfolio.</p></div>
 </div>
 
 <p class="group-title">Health</p>
 <ul class="group-list">
   {{ row('history_page', 'History', 'history', 'Charts of each test over time', 'info') }}
   {{ row('lifestyle_page', 'Lifestyle', 'lifestyle', 'Sleep, steps, weight and more', 'ok') }}
-  {{ row('checkups_page', 'Check-ups', 'checkups', 'Screenings, vaccines and heart risk') }}
+  {{ row('checkups_page', 'Check-ups', 'checkups', 'Doctor visits and suggested check-ups') }}
   {{ row('guidance_page', 'Guidance', 'guidance', 'What your results mean', 'low') }}
   {% call row('alerts_page', 'Alerts', 'alerts', 'Results outside the range', 'high') %}{% if open_alert_count %}<span class="count">{{ open_alert_count }}</span>{% endif %}{% endcall %}
 </ul>
@@ -24,13 +24,12 @@
 <p class="group-title">My record</p>
 <ul class="group-list">
   {{ row('docs.documents', 'Documents', 'document', 'Prescriptions, discharge papers, scans', 'info') }}
-  {{ row('phone.medicine_chart', 'Medicine chart', 'pill', 'A weekly chart to print') }}
-  {{ row('phone.phone_import', 'Import from a phone app', 'phone', 'Apple Health or a CSV file', 'gray') }}
+  {{ row('phone.phone_import', 'Import from a phone app', 'phone', 'Apple Health export', 'gray') }}
 </ul>
 
 <p class="group-title">Sharing and family</p>
 <ul class="group-list">
-  {{ row('share.share', 'Share with a doctor or carer', 'share', 'A read-only link for a set time') }}
+  {{ row('share.share', 'Share with a doctor', 'share', "A link to your doctor's report") }}
   {{ row('fam.family', 'Family', 'family', "Your children's records", 'ok') }}
 </ul>
 

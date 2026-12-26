@@ -1,4 +1,4 @@
-# DigitalOcean App Platform spec for MediLocker (step by step: section 4.7 of the guide).
+# DigitalOcean App Platform spec for Health Portfolio (step by step: section 4.7 of the guide).
 #
 # Before using it, change YOUR-GITHUB-NAME below (three places) to your GitHub user name.
 # Secrets are NOT in this file: after the app is created, set SECRET_KEY, DATA_KEYS (version 4.1:

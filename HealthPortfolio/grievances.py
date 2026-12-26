@@ -71,7 +71,7 @@ def main(argv):
             try:
                 mailer.send(g["email"], f"Answer to your grievance {g['ref']}",
                             f"Hello {g['name'].split(' ')[0]},\n\nYour grievance {g['ref']} has been answered. Read the answer "
-                            "on the \"Your data rights\" page of MediLocker.\n\nIf you are not satisfied with it, you "
+                            "on the \"Your data rights\" page of Health Portfolio.\n\nIf you are not satisfied with it, you "
                             "can complain to the Data Protection Board of India.\n")
             except OSError as e:
                 print("Saved, but the email could not be sent:", e)

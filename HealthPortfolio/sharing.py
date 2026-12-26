@@ -1,10 +1,9 @@
-"""Share with a doctor or carer (version 5.0, agenda change 9): a time-limited, read-only link.
-
-- The person picks the sections (summary always; lab results, conditions and medicines history,
-  hospital records, documents), how long (1, 7 or 30 days) and, if they want, a PIN of 4-8 digits
-  that they tell the other person separately.
+"""Share with a doctor: one read-only link that opens a structured doctor's report.
+- The report has the person's details, allergies, conditions and medicines, results outside the range
+  first, every latest result with its trend, the last 30 days of lifestyle and the list of documents.
+- The person chooses who the link is for, how long it works (1, 7 or 30 days) and, if they want,
+  a PIN of 4-8 digits that they tell the doctor separately.
 - Only a keyed hash of the link is stored: the database can't be used to rebuild a link.
-- Private records are never shown through a link.
 - Every opening is logged and listed for the person; they can end a link at any time.
 - 5 wrong PINs end the link.
 """
@@ -15,15 +14,15 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, g, redirect, render_template, request, session, url_for
 
-import locker_logic as L
-from app import app, calc_age, flash_done, login_required, note_rate, rate_limited
+from app import (active_conditions, allergies_of, app, by_text, calc_age, current_medications, flash_done,
+                 latest_per_test, lifestyle_summary, login_required, note_rate, rate_limited, user_records)
 from db import commit, execute, insert, query, query_one
 from fieldcrypt import enc
-from logic import clean_text
+from logic import clean_text, sparkline
 
 bp = Blueprint("share", __name__)
+
 DAYS = {1: "1 day", 7: "7 days", 30: "30 days"}
-SHARE_SECTIONS = ("summary", "labs", "history", "visits", "documents")
 PIN_TRIES = 5
 MAX_ACTIVE = 20
 
@@ -42,6 +41,43 @@ def link_state(row, now):
     return "active" if now < row["expires_at"] else "expired"
 
 
+def patient_row(user_id):
+    p = query_one("""SELECT user_id, name, date_of_birth, gender, height_cm, weight_kg, blood_group, smoking_status
+                     FROM users WHERE user_id = %s""", (user_id,))
+    if p:
+        p["gender"] = (p["gender"] or "").upper()
+    return p
+
+
+def report_data(patient):
+    """Everything on the doctor's report."""
+    import documents as D
+    uid = patient["user_id"]
+    rows = user_records(patient)
+    latest = latest_per_test(rows)
+    groups = {}
+    for r in sorted(latest, key=lambda r: (r["category_id"], r["test_id"])):
+        groups.setdefault(r["category_name"], []).append(r)
+    history = {}
+    for r in rows:                          # newest first
+        history.setdefault(r["test_id"], []).append(r["val"])
+    return {
+        "allergies": allergies_of(uid, "substance, reaction, severity", worst_first=True),
+        "conditions": active_conditions(uid),
+        "past_conditions": by_text(query("""SELECT name, diagnosed_on, icd10_code FROM conditions
+                                            WHERE user_id = %s AND is_active = FALSE""", (uid,)),
+                                   lambda c: False, "name"),
+        "meds": current_medications(uid),
+        "abnormal": [r for r in latest if r["status"] in ("LOW", "HIGH")],
+        "groups": groups,
+        "trends": {tid: sparkline(list(reversed(v[:8]))) for tid, v in history.items()},
+        "total": len(rows),
+        "lifestyle": lifestyle_summary(patient, 30),
+        "docs": D.documents_of(uid),
+        "categories": D.CATEGORIES,
+    }
+
+
 @bp.route("/share", methods=["GET", "POST"])
 @login_required
 def share():
@@ -53,13 +89,12 @@ def share():
     if request.method == "POST":
         action = f.get("action", "create")
         if action == "create":
-            sections = ["summary"] + [s for s in SHARE_SECTIONS[1:] if s in f.getlist("sections")]
             days = f.get("days", type=int)
             pin = (f.get("pin") or "").strip()
             label = clean_text(f.get("label"), 80)
             error = ((None if days in DAYS else "Choose how long the link works.")
                      or (None if not pin or (pin.isdigit() and 4 <= len(pin) <= 8) else "A PIN is 4 to 8 digits (or leave it empty).")
-                     or (None if label else "Write who the link is for, like 'Dr Mehta' or 'my brother'."))
+                     or (None if label else "Write who the link is for, like 'Dr Mehta'."))
             active = query_one("SELECT COUNT(*) AS n FROM share_links WHERE user_id = %s AND revoked_at IS NULL AND expires_at > %s",
                                (uid, t))["n"]
             if not error and active >= MAX_ACTIVE:
@@ -67,8 +102,8 @@ def share():
             if not error:
                 token = secrets.token_urlsafe(24)
                 lid = insert("""INSERT INTO share_links (user_id, token_hash, label, scopes, created_at, expires_at)
-                                VALUES (%s, %s, %s, %s, %s, %s)""",
-                             (uid, token_hash(token), enc(label), ",".join(sections), t, t + timedelta(days=days)))
+                                VALUES (%s, %s, %s, 'report', %s, %s)""",
+                             (uid, token_hash(token), enc(label), t, t + timedelta(days=days)))
                 if pin:
                     execute("UPDATE share_links SET pin_hash = %s WHERE link_id = %s", (pin_hash(lid, pin), lid))
                 commit()
@@ -87,9 +122,7 @@ def share():
                      FROM share_links l WHERE l.user_id = %s ORDER BY l.created_at DESC LIMIT 50""", (uid,))
     for li in links:
         li["state"] = link_state(li, t)
-        li["sections_text"] = L.sections_text(li["scopes"])
-    return render_template("share.html", share_links=links, days=DAYS, sections={k: L.SECTIONS[k] for k in SHARE_SECTIONS},
-                           error=error, form=f, new_link=new_link)
+    return render_template("share.html", share_links=links, days=DAYS, error=error, form=f, new_link=new_link)
 
 
 def open_link(token):
@@ -101,9 +134,7 @@ def open_link(token):
 
 @bp.route("/s/<token>", methods=["GET", "POST"])
 def view(token):
-    """What a doctor or carer sees: read-only, the chosen sections, without private records."""
-    import documents as D
-    import medilocker as M
+    """What the doctor sees: a read-only, structured report."""
     row = open_link(token)
     key = f"share_ok_{row['link_id']}"
     error = None
@@ -122,23 +153,21 @@ def view(token):
                 error = ("Too many wrong PINs: this link no longer works." if tries >= PIN_TRIES
                          else f"That PIN is not right. {PIN_TRIES - tries} tries left.")
         return render_template("share_pin.html", error=error)
-    patient = M.patient_row(row["user_id"])
-    sections = row["scopes"].split(",")
-    data = {s: M.section_data(patient, s, private=False) for s in sections if s in L.SECTIONS}
+    patient = patient_row(row["user_id"])
     insert("INSERT INTO share_views (link_id, at) VALUES (%s, %s)", (row["link_id"], datetime.now().replace(microsecond=0)))
     commit()
-    return render_template("share_view.html", patient=patient, data=data, sections=sections, labels=L.SHORT_SECTIONS,
+    return render_template("share_view.html", patient=patient, d=report_data(patient),
                            age=calc_age(patient["date_of_birth"], date.today()), until=row["expires_at"], token=token,
-                           categories=D.CATEGORIES)
+                           made=date.today())
 
 
 @bp.route("/s/<token>/doc/<int:doc_id>")
 def view_document(token, doc_id):
     import documents as D
     row = open_link(token)
-    if (row["pin_hash"] and not session.get(f"share_ok_{row['link_id']}")) or "documents" not in row["scopes"].split(","):
+    if row["pin_hash"] and not session.get(f"share_ok_{row['link_id']}"):
         abort(404)
-    resp = D.file_response(doc_id, row["user_id"], include_private=False)
+    resp = D.file_response(doc_id, row["user_id"])
     insert("INSERT INTO share_views (link_id, at) VALUES (%s, %s)", (row["link_id"], datetime.now().replace(microsecond=0)))
     commit()
     return resp
